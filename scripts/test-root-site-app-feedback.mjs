@@ -89,6 +89,7 @@ import {
   setparamConfirmationLines,
   setparamCurrentStepNote,
   setparamErrorText,
+  setparamOperatorText,
   setparamStatusText,
   toSetparamProtocolValue,
   WORK_MODES,
@@ -2387,12 +2388,12 @@ for (const [status, expected] of [["queued", "等設備上線"], ["waiting", "�
   const record = { ...baseRecord, status, result: status === "failed" ? -3 : 0 };
   assert.match(setparamStatusText(record, setparamT), new RegExp(expected));
 }
-// The target of a current above 300 A: waiting for 299.8 A, cancelled with the first step's reason, or replaced.
+// Cancelled records use the same plain status for current chains and AI voltage requests.
 const chainRecord = { params: { rated_current: 3500 }, values: null, result: null, afterReqid: "admin-setparam-1790000000000", afterResult: null };
 const chainTexts = [
   [{ ...chainRecord, status: "held" }, "等 299.8 A 生效"],
-  [{ ...chainRecord, status: "cancelled", afterResult: -3 }, "299.8 A 未成功，未設 350 A：設備正在充電，充完再改"],
-  [{ ...chainRecord, status: "cancelled", afterResult: -5 }, "299.8 A 未成功，未設 350 A：設備現在不讓改"],
+  [{ ...chainRecord, status: "cancelled", afterResult: -3 }, "已取消"],
+  [{ ...chainRecord, status: "cancelled", afterResult: -5 }, "已取消"],
   [{ ...chainRecord, status: "superseded" }, "沒送出：後來又改了電流，以最新一次為準"],
 ];
 for (const [record, expected] of chainTexts) {
@@ -2400,8 +2401,23 @@ for (const [record, expected] of chainTexts) {
   assert.doesNotMatch(expected, /[B-Zb-z]|-\d/, "chain status copy has no English sentence or raw result code");
 }
 assert.equal(setparamStatusText({ ...chainRecord, status: "cancelled", afterResult: -3 }, (key, values) => translateAppFeedback("en", key, values)),
-  "299.8 A did not go through, so 350 A was not set: The device is charging. Try again when charging ends");
+  "Cancelled");
 assert.equal(setparamStatusText({ ...chainRecord, status: "held" }, (key, values) => translateAppFeedback("fr", key, values)), "En attente de l'application de 299.8 A");
+for (const [lang, cancelled, aiName] of [["zh", "已取消", "AI 助手"], ["en", "Cancelled", "AI assistant"], ["fr", "Annulé", "Assistant IA"]]) {
+  const t = (key, values) => translateAppFeedback(lang, key, values);
+  const aiRecord = { params: { max_voltage: 10000 }, status: "cancelled", source: "assistant", operator: "customer@example.com" };
+  assert.equal(setparamStatusText(aiRecord, t), cancelled);
+  assert.equal(setparamOperatorText(aiRecord, t), `${aiName} · customer@example.com`);
+  assert.equal(setparamOperatorText({ source: "admin", operator: "admin@example.com" }, t), "admin@example.com");
+  assert.equal(setparamOperatorText({ reqid: "ai-v-legacy", operator: "legacy@example.com" }, t), "legacy@example.com");
+  assert.equal(setparamOperatorText({}, t), "—");
+  const rendered = renderFlashSetparam({ ...createFlashSetparamState(), records: [{ ...aiRecord, certid: "TEST123", operator: "<unsafe>@example.com" }] }, {
+    t, lang, escape: (value) => String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;"),
+  });
+  assert.ok(rendered.includes(`${aiName} · &lt;unsafe>@example.com`));
+  assert.ok(rendered.includes(`<td>${cancelled}</td>`));
+  assert.doesNotMatch(rendered, /<unsafe>/);
+}
 const setparamCopyKeys = [
   "setparamChoose", "setparam.max_voltage", "setparam.rated_current", "setparam.work_mode",
   "setparamValue", "setparamVoltageHint", "setparamCurrentHint",
@@ -2416,7 +2432,7 @@ const setparamCopyKeys = [
   "setparamResultCondition", "setparamResultOther", "setparamVoltageOutOfRange",
   "setparamCurrentOutOfRange", "setparamModeOutOfRange", "setparamInvalidTarget",
   "setparamServiceError", "setparamCurrentStepNote", "setparamStepHeld",
-  "setparamStepCancelled", "setparamSuperseded",
+  "setparamStepCancelled", "setparamSuperseded", "setparamCancelled", "setparamAiOperator",
 ];
 for (const lang of ["zh", "en", "fr"]) {
   for (const key of setparamCopyKeys) {

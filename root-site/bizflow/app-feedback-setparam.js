@@ -100,13 +100,7 @@ export function setparamStatusText(record, t) {
   if (record.status === "no_reply") return t("setparamNoReply");
   if (record.status === "held") return t("setparamStepHeld", { first: formatSetparamValue("rated_current", CURRENT_GUARD.first) });
   if (record.status === "superseded") return t("setparamSuperseded");
-  if (record.status === "cancelled") {
-    return t("setparamStepCancelled", {
-      first: formatSetparamValue("rated_current", CURRENT_GUARD.first),
-      target: formatSetparamValue("rated_current", record.params?.rated_current),
-      reason: resultReason(record.afterResult, t),
-    });
-  }
+  if (record.status === "cancelled") return t("setparamCancelled");
   if (record.status === "success") {
     const reported = Object.keys(record.params || {}).map((param) =>
       `${t(`setparam.${param}`)} ${formatSetparamValue(param, record.values?.[PROTOCOL_KEYS[param]], t)}`,
@@ -114,6 +108,11 @@ export function setparamStatusText(record, t) {
     return t("setparamSuccess", { values: reported });
   }
   return t("setparamFailed", { reason: resultReason(record.result, t) });
+}
+
+export function setparamOperatorText(record, t) {
+  const email = record.operator || "—";
+  return record.source === "assistant" ? t("setparamAiOperator", { email }) : email;
 }
 
 export function setparamErrorText(error, t) {
@@ -195,7 +194,7 @@ export function renderFlashSetparam(view, { t, escape: e, lang }) {
     </section>
     <section class="app-feedback-card">
       <h2>${e(t("setparamHistory"))}</h2>
-      ${view.records.length ? `<div class="app-feedback-setparam__table-wrap"><table class="app-feedback-setparam__table"><thead><tr><th>${e(t("createdAt"))}</th><th>${e(t("setparamDeviceId"))}</th><th>${e(t("setparamChange"))}</th><th>${e(t("status"))}</th><th>${e(t("setparamOperator"))}</th></tr></thead><tbody>${view.records.map((record) => `<tr><td>${e(formatFeedbackTime(record.createdAt, lang))}</td><td title="${e(record.certid)}">${e(String(record.certid).slice(0, 6))}</td><td>${e(details(record, t))}</td><td>${e(setparamStatusText(record, t))}</td><td>${e(record.operator || "—")}</td></tr>`).join("")}</tbody></table></div>` : `<p>${e(t("setparamNoHistory"))}</p>`}
+      ${view.records.length ? `<div class="app-feedback-setparam__table-wrap"><table class="app-feedback-setparam__table"><thead><tr><th>${e(t("createdAt"))}</th><th>${e(t("setparamDeviceId"))}</th><th>${e(t("setparamChange"))}</th><th>${e(t("status"))}</th><th>${e(t("setparamOperator"))}</th></tr></thead><tbody>${view.records.map((record) => `<tr><td>${e(formatFeedbackTime(record.createdAt, lang))}</td><td title="${e(record.certid)}">${e(String(record.certid).slice(0, 6))}</td><td>${e(details(record, t))}</td><td>${e(setparamStatusText(record, t))}</td><td>${e(setparamOperatorText(record, t))}</td></tr>`).join("")}</tbody></table></div>` : `<p>${e(t("setparamNoHistory"))}</p>`}
     </section>
     ${confirm ? `<div class="app-feedback-overlay app-feedback-device-confirm-overlay" data-setparam-overlay><section class="app-feedback-device-confirm" role="alertdialog" aria-modal="true" aria-labelledby="setparam-confirm-title">
       <h2 id="setparam-confirm-title">${e(t(confirm.kind === "single" ? "setparamPasswordTitle" : "setparamConfirmTitle"))}</h2>
