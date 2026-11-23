@@ -2432,7 +2432,7 @@ const setparamCopyKeys = [
   "setparamResultCondition", "setparamResultOther", "setparamVoltageOutOfRange",
   "setparamCurrentOutOfRange", "setparamModeOutOfRange", "setparamInvalidTarget",
   "setparamServiceError", "setparamCurrentStepNote", "setparamStepHeld",
-  "setparamStepCancelled", "setparamSuperseded", "setparamCancelled", "setparamAiOperator",
+  "setparamSuperseded", "setparamCancelled", "setparamAiOperator",
 ];
 for (const lang of ["zh", "en", "fr"]) {
   for (const key of setparamCopyKeys) {
