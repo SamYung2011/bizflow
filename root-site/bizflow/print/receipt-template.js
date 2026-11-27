@@ -82,7 +82,7 @@ export const RECEIPT_FRAGMENT =
 '      </div>\n' +
 '    </div>\n' +
 '    <div class="footer-note">\n' +
-'      <p>GBTtoCSS2轉插提供為期2年的保修服務，並包含定期軟件升級服務。</p>\n' +
+'      <p>GBTtoCSS2轉插提供為期1年的保修服務，並包含定期軟件升級服務。</p>\n' +
 '      <p>請密切留意Facebook和官方網站上相關消息的更新。</p>\n' +
 '    </div>\n' +
 '  </div>\n' +
