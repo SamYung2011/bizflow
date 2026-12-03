@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabaseClient.js'
 import { useAppContext } from '../context/AppContext.jsx'
 import { useT } from '../i18n.jsx'
 import { Icon } from './Icon.jsx'
+import { AppOrderInvoicePhone } from './AppOrderReview.jsx'
 import { computeCommissionFor } from '../lib/commission.js'
 import { appendCustomerImeiCodes, collectImeiCodesFromItems, collectInvalidImeiCodesFromItems, isDcAdaptorProLineItem } from '../lib/imei.js'
 import { toastError } from '../lib/toast.js'
@@ -165,6 +166,7 @@ export default function InvoiceEditModal({ invoice, onClose, onSaved }) {
           </div>
           <button onClick={onClose} style={{ background: "#f5f5f5", border: "none", borderRadius: 8, padding: "6px 10px", cursor: "pointer" }}><Icon name="x" size={16} /></button>
         </div>
+        <AppOrderInvoicePhone key={invoice.id} invoiceId={invoice.id} />
         {/* 負責銷售下拉 */}
         <div style={{ marginBottom: 14 }}>
           <label style={{ fontSize: 13, fontWeight: 700, color: "#555", display: "block", marginBottom: 5 }}>{t("負責銷售")}</label>

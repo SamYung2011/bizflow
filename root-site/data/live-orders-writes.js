@@ -1,6 +1,7 @@
 import { getCurrentUser, getSession, getSupabaseClient } from "./auth.js";
 import { invalidateOrderQueriesAfterWrite } from "./live-orders-query.js";
 import { allRows, invalidateLiveTables } from "./live-snapshot-utils.js";
+import { normalizeAppOrderPhone } from "./app-order-phone.js";
 
 const COMMISSION_CUTOFF = "2026-05-09";
 const COMMISSION_RULES = { "轉插": 600 };
@@ -326,7 +327,7 @@ async function buildOrderPaymentPlan(client, invoiceItems) {
   return { products, deductions: [...deductionsByKey.values()] };
 }
 
-async function insertUnpaidLiveOrder(context, { customerId, salespersonId, items, fees, shipping }) {
+async function insertUnpaidLiveOrder(context, { customerId, invoicePhone, salespersonId, items, fees, shipping }) {
   const { client, currentUser } = context;
   if (!customerId) throw new Error("Order customer is required");
   const invoiceItems = finalInvoiceItems(items, fees);
@@ -336,6 +337,7 @@ async function insertUnpaidLiveOrder(context, { customerId, salespersonId, items
   const invoice = await insertInvoiceWithRetry(client, (invoiceNumber) => ({
     invoice_number: invoiceNumber,
     customer_id: customerId,
+    app_order_phone: normalizeAppOrderPhone(invoicePhone),
     salesperson_id: salespersonId || null,
     date: hongKongDate(),
     items: invoiceItems,
@@ -591,12 +593,13 @@ async function payLiveOrderRecord(context, invoice, { deleteInvoiceOnFailure = f
   }
 }
 
-export async function createLiveOrder({ customerId, salespersonId, items, fees, shipping, paymentStatus = "Paid" }) {
+export async function createLiveOrder({ customerId, invoicePhone, salespersonId, items, fees, shipping, paymentStatus = "Paid" }) {
   const normalizedStatus = String(paymentStatus || "Paid").trim().toLowerCase();
   if (!new Set(["paid", "unpaid"]).has(normalizedStatus)) throw new Error("Unsupported order payment status");
   const context = await writeContext();
   const { invoice, paymentPlan } = await insertUnpaidLiveOrder(context, {
     customerId,
+    invoicePhone,
     salespersonId,
     items,
     fees,
