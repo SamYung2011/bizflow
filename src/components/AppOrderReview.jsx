@@ -51,7 +51,7 @@ export function AppOrderInvoicePhone({ invoiceId }) {
         <input type="tel" value={draft ?? data ?? ""} disabled={data === undefined || saving}
           onChange={event => setDraft(event.target.value)} style={{ display: "block", marginTop: 6, padding: 8, width: "100%", boxSizing: "border-box" }} />
       </label>
-      <p style={{ fontSize: 13, margin: "8px 0" }}>{t("請對照原始發票確認電話，儲存後 App 可用此電話配對訂單。")}</p>
+      <p style={{ fontSize: 13, margin: "8px 0" }}>{t("請對照原始發票確認電話。")}</p>
       {isError && <p role="alert">{t("無法載入 App 訂單資料")}</p>}
       <button type="button" onClick={save} disabled={saving || draft === null || data === undefined}>
         {t("儲存發票電話")}

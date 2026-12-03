@@ -1,3 +1,5 @@
+import { insertWithAppOrderPhone } from "../../root-site/data/app-order-phone.js"
+
 // 發票相關純函數 helper
 // 從 App.jsx 抽出，跨 view 共用（dashboard / Customers / Invoices）
 
@@ -25,7 +27,10 @@ export async function insertInvoiceWithRetry(supabase, buildPayload, maxAttempts
       return { data: null, error: { code: "OUT_OF_RANGE", message: "five-digit invoice number space exhausted" }, attempts: i + 1 }
     }
     const payload = buildPayload(num)
-    const { data, error } = await supabase.from("invoices").insert([payload]).select()
+    const { data, error } = await insertWithAppOrderPhone(
+      (row) => supabase.from("invoices").insert([row]).select(),
+      payload
+    )
     if (!error && data) return { data, error: null, attempts: i + 1 }
     // 23505 = unique_violation；只在這條才重試（+1 換號），其他錯誤直接返回
     if (error?.code !== "23505") return { data: null, error, attempts: i + 1 }

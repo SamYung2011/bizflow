@@ -4430,7 +4430,7 @@ Object.assign(DICT_FR, PROMPT_COPY.fr);
 Object.assign(DICT_EN, {
   "App 訂單的發票電話": "Invoice phone used in the app",
   "請輸入有效的發票電話": "Enter a valid invoice phone number",
-  "請對照原始發票確認電話，儲存後 App 可用此電話配對訂單。": "Verify this number against the original invoice. Saving it allows the app to match the order.",
+  "請對照原始發票確認電話。": "Verify the number on the original invoice.",
   "無法載入 App 訂單資料": "Could not load app order information",
   "儲存發票電話": "Save invoice phone",
   "App 訂單歸屬反饋": "Reported app orders",
@@ -4439,7 +4439,7 @@ Object.assign(DICT_EN, {
 Object.assign(DICT_FR, {
   "App 訂單的發票電話": "Téléphone de la facture utilisé dans l’application",
   "請輸入有效的發票電話": "Saisissez un numéro de téléphone de facture valide",
-  "請對照原始發票確認電話，儲存後 App 可用此電話配對訂單。": "Vérifiez ce numéro sur la facture d’origine. Enregistrez-le pour permettre à l’application de retrouver la commande.",
+  "請對照原始發票確認電話。": "Vérifiez le numéro sur la facture d’origine.",
   "無法載入 App 訂單資料": "Impossible de charger les informations de commande de l’application",
   "儲存發票電話": "Enregistrer le téléphone de la facture",
   "App 訂單歸屬反饋": "Commandes signalées dans l’application",

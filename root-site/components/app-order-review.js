@@ -1,17 +1,17 @@
 const copy = {
   zh: {
-    phone: "App 訂單的發票電話", note: "請對照原始發票確認此電話。App 會用它配對已付款的訂單。",
+    phone: "App 訂單的發票電話", note: "請對照原始發票確認電話。",
     save: "儲存發票電話", reports: "App 訂單歸屬反饋", review: "標記已核實", reviewed: "歸屬反饋已核實",
     saved: "已儲存", invalid: "請輸入有效的發票電話", failed: "儲存失敗，請重試",
   },
   en: {
-    phone: "Invoice phone used in the app", note: "Verify the number on the original invoice. The app uses it to match paid orders.",
+    phone: "Invoice phone used in the app", note: "Verify the number on the original invoice.",
     save: "Save invoice phone", reports: "Reported app orders", review: "Mark as reviewed", reviewed: "Order report reviewed",
     saved: "Saved", invalid: "Enter a valid invoice phone number", failed: "Could not save. Try again.",
   },
   fr: {
     phone: "Téléphone de la facture utilisé dans l’application",
-    note: "Vérifiez le numéro sur la facture d’origine. L’application l’utilise pour retrouver les commandes payées.",
+    note: "Vérifiez le numéro sur la facture d’origine.",
     save: "Enregistrer le téléphone", reports: "Commandes signalées dans l’application",
     review: "Marquer comme vérifiée", reviewed: "Signalement vérifié",
     saved: "Enregistré", invalid: "Saisissez un numéro de téléphone valide", failed: "Échec de l’enregistrement. Réessayez.",

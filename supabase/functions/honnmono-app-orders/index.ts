@@ -77,16 +77,19 @@ Deno.serve(async (request) => {
       return reply({ error: "invalid request" }, 400);
     }
     const supabase = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"));
-    if (body.action === "orders" && typeof body.phone === "string" && e164.test(body.phone)) {
+    if (typeof body.phone !== "string" || !e164.test(body.phone)) {
+      return reply({ error: "invalid request" }, 400);
+    }
+    if (body.action === "orders" && Number.isSafeInteger(body.verifiedAt) && body.verifiedAt > 0) {
       const { data, error } = await supabase.rpc("bizflow_app_order_list", {
-        p_phone: body.phone, p_account_key: body.accountKey,
+        p_phone: body.phone, p_account_key: body.accountKey, p_verified_at: body.verifiedAt,
       });
       return error ? reply({ error: "order lookup failed" }, 502) : reply({ items: data });
     }
     if (body.action === "dispute" && typeof body.invoiceId === "string" && body.invoiceId.length > 0
         && body.invoiceId.length <= 255 && !/[\u0000-\u001f\u007f]/.test(body.invoiceId)) {
       const { data, error } = await supabase.rpc("bizflow_app_order_dispute", {
-        p_invoice_id: body.invoiceId, p_account_key: body.accountKey,
+        p_invoice_id: body.invoiceId, p_account_key: body.accountKey, p_phone: body.phone,
       });
       return error ? reply({ error: "order report failed" }, 502) : reply({ recorded: data });
     }

@@ -16,10 +16,12 @@ CREATE TABLE IF NOT EXISTS public.app_order_claims (
   invoice_id text PRIMARY KEY REFERENCES public.invoices(id) ON DELETE CASCADE,
   account_key uuid NOT NULL,
   matched_phone text NOT NULL,
+  phone_verified_at bigint NOT NULL DEFAULT 0,
   linked_at timestamptz NOT NULL DEFAULT now(),
   disputed_at timestamptz,
   reviewed_at timestamptz
 );
+ALTER TABLE public.app_order_claims ADD COLUMN IF NOT EXISTS phone_verified_at bigint NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS app_order_claims_account_idx
   ON public.app_order_claims (account_key);
 CREATE INDEX IF NOT EXISTS app_order_claims_open_review_idx
@@ -51,8 +53,11 @@ CREATE POLICY app_order_claims_staff_review ON public.app_order_claims
   )
   WITH CHECK (disputed_at IS NOT NULL AND reviewed_at IS NOT NULL);
 
-/* The phone and account key both come from the App backend's verified session. */
-CREATE OR REPLACE FUNCTION public.bizflow_app_order_list(p_phone text, p_account_key uuid)
+DROP FUNCTION IF EXISTS public.bizflow_app_order_list(text, uuid);
+DROP FUNCTION IF EXISTS public.bizflow_app_order_dispute(text, uuid);
+
+/* The phone, account key and verification time come from the same verified App session. */
+CREATE OR REPLACE FUNCTION public.bizflow_app_order_list(p_phone text, p_account_key uuid, p_verified_at bigint)
 RETURNS jsonb
 LANGUAGE plpgsql
 SET search_path = ''
@@ -60,20 +65,31 @@ AS $function$
 DECLARE
   orders jsonb;
 BEGIN
-  IF p_phone IS NULL OR p_phone !~ '^\+[1-9][0-9]{7,14}$' OR p_account_key IS NULL THEN
+  IF p_phone IS NULL OR p_phone !~ '^\+[1-9][0-9]{7,14}$' OR p_account_key IS NULL
+     OR COALESCE(p_verified_at, 0) <= 0 THEN
     RETURN '[]'::jsonb;
   END IF;
 
-  INSERT INTO public.app_order_claims (invoice_id, account_key, matched_phone)
-  SELECT invoice.id, p_account_key, p_phone
+  INSERT INTO public.app_order_claims (invoice_id, account_key, matched_phone, phone_verified_at)
+  SELECT invoice.id, p_account_key, p_phone, p_verified_at
   FROM public.invoices AS invoice
   WHERE invoice.app_order_phone = p_phone AND invoice.status = 'Paid'
   ORDER BY invoice.id
+  FOR SHARE
   ON CONFLICT (invoice_id) DO UPDATE
     SET account_key = EXCLUDED.account_key, matched_phone = EXCLUDED.matched_phone,
-        linked_at = now(), disputed_at = NULL, reviewed_at = NULL
-    WHERE app_order_claims.reviewed_at IS NOT NULL
-      AND app_order_claims.matched_phone <> EXCLUDED.matched_phone;
+        phone_verified_at = EXCLUDED.phone_verified_at,
+        linked_at = CASE WHEN app_order_claims.account_key = EXCLUDED.account_key
+          THEN app_order_claims.linked_at ELSE now() END,
+        disputed_at = NULL, reviewed_at = NULL
+    WHERE (
+      app_order_claims.disputed_at IS NULL
+      AND (app_order_claims.matched_phone <> EXCLUDED.matched_phone
+        OR app_order_claims.phone_verified_at < EXCLUDED.phone_verified_at)
+    ) OR (
+      app_order_claims.reviewed_at IS NOT NULL
+      AND app_order_claims.matched_phone <> EXCLUDED.matched_phone
+    );
 
   SELECT COALESCE(jsonb_agg(
     jsonb_build_object(
@@ -139,24 +155,29 @@ BEGIN
 END;
 $function$;
 
-CREATE OR REPLACE FUNCTION public.bizflow_app_order_dispute(p_invoice_id text, p_account_key uuid)
+CREATE OR REPLACE FUNCTION public.bizflow_app_order_dispute(p_invoice_id text, p_account_key uuid, p_phone text)
 RETURNS boolean
 LANGUAGE sql
 SET search_path = ''
 AS $function$
   WITH reported AS (
-    UPDATE public.app_order_claims
+    UPDATE public.app_order_claims AS claim
     SET disputed_at = COALESCE(disputed_at, now())
-    WHERE invoice_id = p_invoice_id AND account_key = p_account_key
-    RETURNING invoice_id
+    WHERE claim.invoice_id = p_invoice_id AND claim.account_key = p_account_key
+      AND claim.matched_phone = p_phone
+      AND EXISTS (
+        SELECT 1 FROM public.invoices AS invoice WHERE invoice.id = claim.invoice_id
+          AND invoice.app_order_phone = p_phone AND invoice.status = 'Paid'
+      )
+    RETURNING claim.invoice_id
   )
   SELECT EXISTS (SELECT 1 FROM reported);
 $function$;
 
-REVOKE ALL ON FUNCTION public.bizflow_app_order_list(text, uuid) FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION public.bizflow_app_order_dispute(text, uuid) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.bizflow_app_order_list(text, uuid) TO service_role;
-GRANT EXECUTE ON FUNCTION public.bizflow_app_order_dispute(text, uuid) TO service_role;
+REVOKE ALL ON FUNCTION public.bizflow_app_order_list(text, uuid, bigint) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.bizflow_app_order_dispute(text, uuid, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.bizflow_app_order_list(text, uuid, bigint) TO service_role;
+GRANT EXECUTE ON FUNCTION public.bizflow_app_order_dispute(text, uuid, text) TO service_role;
 
 NOTIFY pgrst, 'reload schema';
 COMMIT;
