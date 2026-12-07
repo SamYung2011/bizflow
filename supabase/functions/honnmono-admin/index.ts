@@ -27,6 +27,9 @@
 //   POST /honnmono-admin/sim/cards/sync
 //   DELETE /honnmono-admin/sim/cards/{iccid}
 //   POST /honnmono-admin/sim/refresh
+//   GET/POST /honnmono-admin/sim/recharge/orders
+//   POST /honnmono-admin/sim/recharge/orders/{order_id}/check
+//   POST /honnmono-admin/sim/recharge/batch-file
 //   GET/POST /honnmono-admin/northbound/... (staff cases and files)
 //
 // Budgets: every upstream call gets 10 s and a 16 KB request body, except the

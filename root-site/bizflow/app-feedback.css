@@ -1129,9 +1129,19 @@
   font-size: var(--font-description-size);
 }
 
+.app-feedback-sim-recharge-panel {
+  display: grid;
+  gap: var(--space-10);
+  justify-items: start;
+  padding: var(--space-10);
+  margin-bottom: var(--space-10);
+  border: 1px solid var(--gray-10);
+  border-radius: var(--radius-10);
+}
+
 .app-feedback-sim-recharge {
   display: flex;
-  align-items: center;
+  align-items: end;
   flex-wrap: wrap;
   gap: var(--space-10);
 }

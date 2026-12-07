@@ -8,6 +8,7 @@ export const DEVICE_UNBIND_TIMEOUT_MS = 90_000;
 export const SIM_LOOKUP_TIMEOUT_MS = 60_000;
 export const MAX_REQUEST_JSON_BYTES = 16_384;
 export const SIM_IMPORT_MAX_REQUEST_BYTES = 65_536;
+export const SIM_BATCH_RECHARGE_MAX_REQUEST_BYTES = 524_288;
 
 export function isOneLinkGroupPermissionError(upstreamPath, status, body) {
   return upstreamPath === "/internal/admin/sim/cards/sync" && status === 403 &&
@@ -24,7 +25,9 @@ export function upstreamTimeoutFor(upstreamPath) {
   if (
     upstreamPath === "/internal/admin/sim/lookup" ||
     upstreamPath === "/internal/admin/sim/cards/sync" ||
-    upstreamPath === "/internal/admin/sim/refresh"
+    upstreamPath === "/internal/admin/sim/refresh" ||
+    upstreamPath === "/internal/admin/sim/recharge/orders" ||
+    /^\/internal\/admin\/sim\/recharge\/orders\/[0-9a-f]{32}\/check$/.test(upstreamPath)
   ) {
     return SIM_LOOKUP_TIMEOUT_MS;
   }
@@ -36,6 +39,9 @@ export function upstreamTimeoutFor(upstreamPath) {
 export function maxRequestBytesFor(upstreamPath) {
   if (upstreamPath === "/internal/admin/sim/cards/import") {
     return SIM_IMPORT_MAX_REQUEST_BYTES;
+  }
+  if (upstreamPath === "/internal/admin/sim/recharge/batch-file") {
+    return SIM_BATCH_RECHARGE_MAX_REQUEST_BYTES;
   }
   return MAX_REQUEST_JSON_BYTES;
 }
@@ -119,6 +125,12 @@ export function mapHonnmonoAdminPath(pathname, method) {
   }
   if (method === "POST" && normalized === "/sim/refresh") {
     return "/internal/admin/sim/refresh";
+  }
+  if (
+    (method === "GET" && normalized === "/sim/recharge/orders") ||
+    (method === "POST" && /^\/sim\/recharge\/(?:orders|batch-file|orders\/[0-9a-f]{32}\/check)$/.test(normalized))
+  ) {
+    return `/internal/admin${normalized}`;
   }
   if (method === "GET" && normalized === "/ota/legacy-packages") {
     return "/internal/admin/ota/legacy-packages";
@@ -238,6 +250,7 @@ export function isAllowedHonnmonoUpstream(url) {
       url.pathname === "/internal/admin/sim/cards/sync" ||
       /^\/internal\/admin\/sim\/cards\/[0-9A-Za-z]{19,20}$/.test(url.pathname) ||
       url.pathname === "/internal/admin/sim/refresh" ||
+      /^\/internal\/admin\/sim\/recharge\/(?:orders|batch-file|orders\/[0-9a-f]{32}\/check)$/.test(url.pathname) ||
       url.pathname === "/internal/admin/ota/legacy-packages" ||
       /^\/internal\/admin\/ota\/legacy-packages\/(150001|150002|150003|150004)$/.test(url.pathname)
     )

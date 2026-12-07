@@ -4,6 +4,7 @@ import {
 } from "./app-feedback-api.js";
 import { renderSimBatchFeedback, runSimBatchRefresh } from "./app-feedback-sim-batch.js";
 import { createSimInventoryController, createSimInventoryState } from "./app-feedback-sim-inventory.js";
+import { createSimRechargeController, createSimRechargeState, renderSimRecharge } from "./app-feedback-sim-recharge.js";
 
 
 export const SIM_CARDS_PAGE_SIZE = 50;
@@ -108,6 +109,7 @@ export function createSimCardState(saved = {}) {
         : "",
     queriedValue: "",
     inventory: createSimInventoryState(),
+    recharge: createSimRechargeState(),
     lookup: null,
     lookupLoading: false,
     refetchLoading: false,
@@ -505,8 +507,14 @@ export function createSimCardController({
     },
   });
 
+  const recharge = createSimRechargeController({
+    state: simState.recharge, request, signal: scope.signal, isActive, isSimTab, rerender, focus,
+    visibleCards: () => cards.rows,
+  });
+
   return Object.freeze({
     ...inventory,
+    recharge,
     setQueryInput,
     setCardsQueryInput,
     setManualField,
@@ -535,7 +543,11 @@ export function renderSimCards({
   const rawE = (value) => escapeHtml(value ?? "");
   const e = (value) => escapeHtml(value == null || value === "" ? "—" : value);
   const lookup = simState.lookup;
-  const { cards, inventory } = simState;
+  const { cards, inventory, recharge } = simState;
+  const rechargeCard = (iccid, number) => typeof iccid === "string" && iccid && /^\d{1,13}$/.test(number ?? "")
+    ? `<button type="button" class="app-feedback-button" data-sim-recharge-card="${rawE(iccid)}"
+        data-sim-recharge-number="${rawE(number)}"${recharge.busy ? " disabled" : ""}>${rawE(t("simRecharge"))}</button>`
+    : "";
   const inventoryBusy = cards.batch.running || inventory.deleting;
   const busy = simState.lookupLoading || simState.refetchLoading || inventoryBusy;
   const listBusy = cards.loading || inventoryBusy;
@@ -755,10 +767,7 @@ export function renderSimCards({
     ${simState.lookupError ? `<div class="app-feedback-alert">${rawE(t("simLookupError", { message: errorCopy(simState.lookupError) }))}</div>` : ""}
     ${simState.cards.refreshError ? `<div class="app-feedback-alert">${rawE(t("simRefreshError", { message: errorCopy(simState.cards.refreshError) }))}</div>` : ""}
     ${renderResult()}
-    <div class="app-feedback-sim-recharge">
-      <button type="button" class="app-feedback-button" disabled>${rawE(t("simRecharge"))}</button>
-      <p class="app-feedback-sim-hint">${rawE(t("simRechargeHint"))}</p>
-    </div>
+    ${rechargeCard(lookup?.card?.iccid ?? lookup?.query?.iccid, lookup?.card?.msisdn ?? lookup?.query?.msisdn)}
   </div>`;
 
   const pages = simCardsPageCount(cards.total);
@@ -811,6 +820,10 @@ export function renderSimCards({
                   <button type="button" class="app-feedback-button" data-sim-view="${rawE(lookupValue)}"${lookupValue && !inventoryBusy ? "" : " disabled"}>${rawE(t("simView"))}</button>
                   <button type="button" class="app-feedback-button" data-sim-refresh-card="${rawE(iccid)}"${iccid && !cards.refreshingIccid && !inventoryBusy ? "" : " disabled"}>${rawE(t(refreshing ? "simRefreshingCard" : "simRefreshCard"))}</button>
                   <button type="button" class="app-feedback-button" data-sim-delete="${rawE(iccid)}"${!iccid || inventoryBusy || inventory.syncing ? " disabled" : ""}>${rawE(t("simDelete"))}</button>
+                  ${recharge.mode === "batch" && /^\d{1,13}$/.test(row?.msisdn ?? "") ? `<input type="checkbox"
+                    data-sim-recharge-select="${rawE(iccid)}" aria-label="${rawE(t("simRechargeCard", { number: row.msisdn }))}"
+                    ${recharge.selected.has(iccid) ? "checked" : ""} ${recharge.busy ? "disabled" : ""}>`
+                    : rechargeCard(iccid, row?.msisdn)}
                 </td>
               </tr>`;
             })
@@ -830,8 +843,10 @@ export function renderSimCards({
       <span class="app-feedback-total">${rawE(t("simTotalCards", { count: cards.total }))}</span>
       <button type="button" class="app-feedback-button" data-sim-cards-refresh${listBusy ? " disabled" : ""}>${rawE(t(cards.loading ? "refreshing" : "refresh"))}</button>
       <button type="button" class="app-feedback-button" data-sim-batch-refresh title="${rawE(t("simBatchRefreshTitle"))}"${canRefreshSimBatch(simState) ? "" : " disabled"}>${rawE(t("simBatchRefresh"))}</button>
+      <button type="button" class="app-feedback-button" data-sim-recharge-action="batch"${!cards.total || recharge.busy ? " disabled" : ""}>${rawE(t("simRechargeBatch"))}</button>
       <button type="button" class="app-feedback-button" data-sim-sync title="${rawE(t("simSyncScope"))}"${listBusy || busy || inventory.syncing || inventory.pendingDelete ? " disabled" : ""}>${rawE(t(inventory.syncing ? "simSyncing" : "simSync"))}</button>
     </div>
+    ${renderSimRecharge(recharge, { t, escapeHtml, formatTime, errorCopy })}
     ${renderSimBatchFeedback(cards.batch, { t, escapeHtml, errorCopy })}
     ${inventory.result ? `<p role="status">${rawE(t("simSyncResult", { ...inventory.result, state: t(inventory.result.done ? "simSyncDone" : "simSyncProgress") }))}</p>` : ""}
     ${inventory.syncError ? `<div class="app-feedback-alert">${rawE(t("simSyncError", { message: errorCopy(inventory.syncError) }))}</div>` : ""}

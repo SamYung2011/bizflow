@@ -270,6 +270,18 @@ function simErrorCopy(error) {
         "simBatchListChanged",
         "onelink_group_not_subscribed",
         "sim_sync_busy",
+        "simRechargeInvalidCard",
+        "simRechargeInvalidAmount",
+        "simRechargeMissingNumber",
+        "simRechargeInvalidSelection",
+        "simRechargeDuplicateCards",
+        "simRechargeOpenOrder",
+        "simRechargeCooldown",
+        "simRechargeProviderUnavailable",
+        "simRechargeProviderPermission",
+        "simRechargeProviderResponse",
+        "simRechargeNoOrder",
+        "simRechargeNumberChanged",
       ].includes(error.code)
     ) {
       return t(error.code);
@@ -1699,6 +1711,17 @@ function onFeedbackClick(event) {
     switchAppTab(tab.getAttribute("data-app-feedback-tab"));
     return;
   }
+  const topUpCard = event.target.closest?.("[data-sim-recharge-card]:not(:disabled)");
+  if (topUpCard) {
+    void activeSimController?.recharge.openSingle(topUpCard.dataset.simRechargeCard, topUpCard.dataset.simRechargeNumber);
+    return;
+  }
+  const topUpAction = event.target.closest?.("[data-sim-recharge-action]:not(:disabled)")?.dataset.simRechargeAction;
+  const topUp = activeSimController?.recharge;
+  if (topUpAction === "batch") return topUp?.openBatch();
+  if (topUpAction === "page") return topUp?.selectPage();
+  if (topUpAction === "close") return topUp?.close();
+  if (topUpAction === "check") { void topUp?.check(); return; }
   const simView = event.target.closest?.("[data-sim-view]");
   const simDelete = event.target.closest?.("[data-sim-delete]");
   if (simDelete && !simDelete.disabled) {
@@ -1926,6 +1949,10 @@ function onFeedbackClick(event) {
 }
 
 function onFeedbackInput(event) {
+  if (event.target.matches("[data-sim-recharge-amount]")) {
+    activeSimController?.recharge.setAmount(event.target.value);
+    return;
+  }
   if (state?.activeTab === "devices" && state.adapters.kind === "setparam" && activeSetparamController?.onInput(event.target)) return;
   if (event.target.matches("[data-adapter-query]")) {
     state.adapters.queryInput = event.target.value;
@@ -1982,6 +2009,10 @@ function onFeedbackInput(event) {
 }
 
 function onFeedbackChange(event) {
+  if (event.target.matches("[data-sim-recharge-select]")) {
+    activeSimController?.recharge.choose(event.target.dataset.simRechargeSelect, event.target.checked);
+    return;
+  }
   if (event.target.matches("[data-legacy-ota-file]")) {
     activeOtaController?.selectLegacyFile(
       event.target.getAttribute("data-legacy-ota-file"),
@@ -2015,6 +2046,11 @@ function onFeedbackChange(event) {
 }
 
 function onFeedbackSubmit(event) {
+  if (event.target.matches("[data-sim-recharge-form]")) {
+    event.preventDefault();
+    void activeSimController?.recharge.submit();
+    return;
+  }
   if (event.target.matches("[data-adapter-search]")) {
     event.preventDefault();
     state.adapters.query = state.adapters.queryInput.trim();

@@ -2024,15 +2024,8 @@ assert.match(simHtml, /data-sim-view="89860480192090995900"/);
 assert.match(simHtml, /data-sim-refresh-card="89860480192090995900"/);
 assert.match(simHtml, /data-sim-manual/);
 assert.match(simHtml, /data-sim-import-lines/);
-assert.ok(
-  simHtml.includes(`>${appFeedbackCopy.zh.simRecharge}<`),
-  "the top-up slot must be present",
-);
-assert.match(
-  simHtml,
-  /class="app-feedback-button" disabled>充值/,
-  "the top-up button ships disabled this round",
-);
+assert.match(simHtml, /data-sim-recharge-card="89860480192090995900"/);
+assert.match(simHtml, /data-sim-recharge-action="batch"/);
 assert.ok(simHtml.includes(appFeedbackCopy.zh.simCached));
 const simListHtml = simHtml.slice(simHtml.indexOf("data-sim-cards-search"), simHtml.indexOf("data-sim-manual"));
 assert.match(simListHtml, />當月已使用流量</);

@@ -1,3 +1,4 @@
+import { simRechargeCopy } from "./app-feedback-sim-recharge-i18n.js";
 import { simInventoryCopy } from "./app-feedback-sim-inventory-i18n.js";
 
 const zh = {
@@ -850,8 +851,6 @@ Object.assign(zh, {
   simFetchedAt: "拉取時間",
   simCached: "快取資料",
   simLive: "即時拉取",
-  simRecharge: "充值（下期）",
-  simRechargeHint: "充值下一期才做，這裡先留位置。",
   simCardList: "已知卡清單",
   simCardSearchPlaceholder: "搜尋 ICCID、卡號或 IMEI…",
   simCardSearchAria: "搜尋已知流量卡",
@@ -961,8 +960,6 @@ Object.assign(en, {
   simFetchedAt: "Fetched at",
   simCached: "Cached",
   simLive: "Fetched live",
-  simRecharge: "Top-up (next release)",
-  simRechargeHint: "Top-up ships in a later release; the slot is reserved here.",
   simCardList: "Known cards",
   simCardSearchPlaceholder: "Search ICCID, card number, or IMEI…",
   simCardSearchAria: "Search known SIM cards",
@@ -1072,8 +1069,6 @@ Object.assign(fr, {
   simFetchedAt: "Récupéré le",
   simCached: "Données en cache",
   simLive: "Données en direct",
-  simRecharge: "Recharge (prochaine version)",
-  simRechargeHint: "La recharge arrivera plus tard ; l’emplacement est réservé.",
   simCardList: "Cartes connues",
   simCardSearchPlaceholder: "Rechercher un ICCID, un numéro ou un IMEI…",
   simCardSearchAria: "Rechercher parmi les cartes connues",
@@ -1289,9 +1284,9 @@ Object.assign(fr, {
   setparamSuperseded: "Non envoyé : le courant a été modifié de nouveau, la dernière modification s'applique",
 });
 
-Object.assign(zh, simInventoryCopy.zh);
-Object.assign(en, simInventoryCopy.en);
-Object.assign(fr, simInventoryCopy.fr);
+Object.assign(zh, simInventoryCopy.zh, simRechargeCopy.zh);
+Object.assign(en, simInventoryCopy.en, simRechargeCopy.en);
+Object.assign(fr, simInventoryCopy.fr, simRechargeCopy.fr);
 export const appFeedbackCopy = { zh, en, fr };
 
 export function translateAppFeedback(lang, key, values = {}) {
