@@ -1,4 +1,5 @@
 import { simAccountsCopy } from "./app-feedback-sim-accounts-i18n.js";
+import { simActivationCopy } from "./app-feedback-sim-activation-i18n.js";
 import { simInventoryCopy } from "./app-feedback-sim-inventory-i18n.js";
 
 const zh = {
@@ -1263,9 +1264,9 @@ Object.assign(fr, {
   setparamSuperseded: "Non envoyé : le courant a été modifié de nouveau, la dernière modification s'applique",
 });
 
-Object.assign(zh, simInventoryCopy.zh, simAccountsCopy.zh);
-Object.assign(en, simInventoryCopy.en, simAccountsCopy.en);
-Object.assign(fr, simInventoryCopy.fr, simAccountsCopy.fr);
+Object.assign(zh, simInventoryCopy.zh, simAccountsCopy.zh, simActivationCopy.zh);
+Object.assign(en, simInventoryCopy.en, simAccountsCopy.en, simActivationCopy.en);
+Object.assign(fr, simInventoryCopy.fr, simAccountsCopy.fr, simActivationCopy.fr);
 export const appFeedbackCopy = { zh, en, fr };
 
 export function translateAppFeedback(lang, key, values = {}) {

@@ -11,6 +11,12 @@ export const SIM_IMPORT_MAX_REQUEST_BYTES = 65_536;
 
 const SIM_ACCOUNT_RECHARGE = /^\/sim\/accounts\/[0-9]{1,32}\/recharge$/;
 const SIM_ACCOUNT_RECHARGE_CHECK = /^\/sim\/accounts\/[0-9]{1,32}\/recharge\/[0-9a-f]{32}\/check$/;
+const SIM_CARD_ACTIVATION = /^\/sim\/cards\/[0-9A-Za-z]{19,20}\/activation$/;
+
+function isSimActivationUpstream(path) {
+  const prefix = "/internal/admin";
+  return path.startsWith(prefix) && SIM_CARD_ACTIVATION.test(path.slice(prefix.length));
+}
 
 function isSimAccountRoute(path, method) {
   if (path === "/sim/accounts") return method === "GET";
@@ -42,6 +48,7 @@ export function upstreamTimeoutFor(upstreamPath) {
     upstreamPath === "/internal/admin/sim/cards/sync" ||
     upstreamPath === "/internal/admin/sim/refresh" ||
     upstreamPath === "/internal/admin/sim/cards/import" ||
+    isSimActivationUpstream(upstreamPath) ||
     isSimAccountUpstream(upstreamPath)
   ) {
     return SIM_LOOKUP_TIMEOUT_MS;
@@ -133,6 +140,9 @@ export function mapHonnmonoAdminPath(pathname, method) {
     return "/internal/admin/sim/cards/sync";
   }
   if (method === "DELETE" && /^\/sim\/cards\/[0-9A-Za-z]{19,20}$/.test(normalized)) {
+    return `/internal/admin${normalized}`;
+  }
+  if ((method === "GET" || method === "POST") && SIM_CARD_ACTIVATION.test(normalized)) {
     return `/internal/admin${normalized}`;
   }
   if (method === "POST" && normalized === "/sim/refresh") {
@@ -259,6 +269,7 @@ export function isAllowedHonnmonoUpstream(url) {
       url.pathname === "/internal/admin/sim/cards/sync" ||
       /^\/internal\/admin\/sim\/cards\/[0-9A-Za-z]{19,20}$/.test(url.pathname) ||
       url.pathname === "/internal/admin/sim/refresh" ||
+      isSimActivationUpstream(url.pathname) ||
       isSimAccountUpstream(url.pathname) ||
       url.pathname === "/internal/admin/ota/legacy-packages" ||
       /^\/internal\/admin\/ota\/legacy-packages\/(150001|150002|150003|150004)$/.test(url.pathname)

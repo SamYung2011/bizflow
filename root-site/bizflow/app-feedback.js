@@ -1716,6 +1716,23 @@ function onFeedbackClick(event) {
     activeSimController?.accounts.close();
     return;
   }
+  const activationCard = event.target.closest?.("[data-sim-activation-open]:not(:disabled)");
+  if (activationCard) {
+    void activeSimController?.activation.open(activationCard.dataset.simActivationOpen);
+    return;
+  }
+  if (event.target.closest?.("[data-sim-activation-confirm]:not(:disabled)")) {
+    void activeSimController?.activation.confirm();
+    return;
+  }
+  if (event.target.closest?.("[data-sim-activation-check]:not(:disabled)")) {
+    void activeSimController?.activation.check();
+    return;
+  }
+  if (event.target.closest?.("[data-sim-activation-close]:not(:disabled)")) {
+    activeSimController?.activation.close();
+    return;
+  }
   const simView = event.target.closest?.("[data-sim-view]");
   const simDelete = event.target.closest?.("[data-sim-delete]");
   if (simDelete && !simDelete.disabled) {

@@ -6,6 +6,9 @@ import { renderSimBatchFeedback, runSimBatchRefresh } from "./app-feedback-sim-b
 import { createSimInventoryController, createSimInventoryState } from "./app-feedback-sim-inventory.js";
 import { createSimAccountsController, createSimAccountsState } from "./app-feedback-sim-accounts.js";
 import { renderSimAccounts } from "./app-feedback-sim-accounts-view.js";
+import {
+  createSimActivationController, createSimActivationState, renderSimActivation, simActivationAction,
+} from "./app-feedback-sim-activation.js";
 
 
 export const SIM_CARDS_PAGE_SIZE = 50;
@@ -112,6 +115,7 @@ export function createSimCardState(saved = {}) {
     queriedValue: "",
     inventory: createSimInventoryState(),
     accounts: createSimAccountsState(),
+    activation: createSimActivationState(),
     lookup: null,
     lookupLoading: false,
     refetchLoading: false,
@@ -168,11 +172,11 @@ export function simManualRequestBody({ value, imei, remark }) {
   };
 }
 
-function canRefreshSimBatch({ cards, inventory, lookupLoading, refetchLoading, manual, importer }) {
+function canRefreshSimBatch({ cards, inventory, activation, lookupLoading, refetchLoading, manual, importer }) {
   return cards.loaded && cards.total > 0 && !cards.error && !cards.loading &&
     !cards.refreshingIccid && !cards.batch.running && !lookupLoading &&
     !refetchLoading && !manual.submitting && !importer.submitting &&
-    !inventory.syncing && !inventory.deleting && !inventory.pendingDelete;
+    !inventory.syncing && !inventory.deleting && !inventory.pendingDelete && !activation.busy;
 }
 
 export function createSimCardController({
@@ -191,7 +195,7 @@ export function createSimCardController({
   const isCurrentCards = (sequence) =>
     isActive() && sequence === simState.cardsSequence;
   const { cards } = simState;
-  const inventoryIsChanging = () => cards.batch.running || simState.inventory.deleting;
+  const inventoryIsChanging = () => cards.batch.running || simState.inventory.deleting || simState.activation.busy;
   const refreshSimCard = (iccid) => request("/sim/refresh", {
     method: "POST",
     signal: scope.signal,
@@ -500,7 +504,7 @@ export function createSimCardController({
   const inventory = createSimInventoryController({
     state: simState.inventory, request, signal: scope.signal, isActive, isSimTab,
     rerender, loadCards: reloadInventory,
-    canManage: () => !cards.batch.running && !cards.refreshingIccid &&
+    canManage: () => !inventoryIsChanging() && !cards.refreshingIccid &&
       !simState.lookupLoading && !simState.refetchLoading &&
       !simState.manual.submitting && !simState.importer.submitting,
     focusConfirm: () => focus("[data-sim-delete-cancel]"),
@@ -522,6 +526,20 @@ export function createSimCardController({
     isVisible: () => isActive() && isSimTab() && isPageVisible(),
     rerender, focus, showCountdown: showRechargeCountdown, onMembership: loadCards,
     onPaid: refreshAccountCards,
+  });
+
+  const activation = createSimActivationController({
+    state: simState.activation, request, signal: scope.signal, rerender, focus,
+    isActive,
+    canOpen: () => isActive() && isSimTab() && !inventoryIsChanging() &&
+      !simState.inventory.syncing && !simState.inventory.pendingDelete && !cards.refreshingIccid && !cards.loading,
+    findCard: (iccid) => cards.rows.find((row) => row.iccid === iccid),
+    updateCard: (card, lifecycle) => {
+      cards.rows = cards.rows.map((row) => row.iccid === card.iccid ? card : row);
+      if (lifecycle && simState.lookup?.query?.iccid === card.iccid) {
+        simState.lookup = { ...simState.lookup, status: lifecycle };
+      }
+    },
   });
 
   async function refreshAccountCards(accountId) {
@@ -547,6 +565,7 @@ export function createSimCardController({
   return Object.freeze({
     ...inventory,
     accounts,
+    activation,
     setQueryInput,
     setCardsQueryInput,
     setManualField,
@@ -576,7 +595,7 @@ export function renderSimCards({
   const e = (value) => escapeHtml(value == null || value === "" ? "—" : value);
   const lookup = simState.lookup;
   const { cards, inventory } = simState;
-  const inventoryBusy = cards.batch.running || inventory.deleting;
+  const inventoryBusy = cards.batch.running || inventory.deleting || simState.activation.busy;
   const busy = simState.lookupLoading || simState.refetchLoading || inventoryBusy;
   const listBusy = cards.loading || inventoryBusy;
 
@@ -818,6 +837,7 @@ export function renderSimCards({
               const iccid = String(row?.iccid ?? "");
               const refreshing = cards.refreshingIccid === iccid;
               const lookupValue = iccid || String(row?.msisdn ?? "");
+              const activationAction = simActivationAction(row);
               return `<tr>
                 <td>${e(row?.imei)}</td>
                 <td>${e(iccid)}</td>
@@ -832,6 +852,7 @@ export function renderSimCards({
                 <td class="app-feedback-sim-row-actions">
                   <button type="button" class="app-feedback-button" data-sim-view="${rawE(lookupValue)}"${lookupValue && !inventoryBusy ? "" : " disabled"}>${rawE(t("simView"))}</button>
                   <button type="button" class="app-feedback-button" data-sim-refresh-card="${rawE(iccid)}"${iccid && !cards.refreshingIccid && !inventoryBusy ? "" : " disabled"}>${rawE(t(refreshing ? "simRefreshingCard" : "simRefreshCard"))}</button>
+                  ${iccid && activationAction ? `<button type="button" class="app-feedback-button" data-sim-activation-open="${rawE(iccid)}"${listBusy || cards.refreshingIccid || inventory.syncing || inventory.pendingDelete ? " disabled" : ""}>${rawE(t(activationAction))}</button>` : ""}
                   <button type="button" class="app-feedback-button" data-sim-delete="${rawE(iccid)}"${!iccid || inventoryBusy || inventory.syncing ? " disabled" : ""}>${rawE(t("simDelete"))}</button>
                 </td>
               </tr>`;
@@ -857,6 +878,7 @@ export function renderSimCards({
     ${renderSimBatchFeedback(cards.batch, { t, escapeHtml, errorCopy })}
     ${inventory.result ? `<p role="status">${rawE(t("simSyncResult", { ...inventory.result, state: t(inventory.result.done ? "simSyncDone" : "simSyncProgress") }))}</p>` : ""}
     ${inventory.syncError ? `<div class="app-feedback-alert">${rawE(t("simSyncError", { message: errorCopy(inventory.syncError) }))}</div>` : ""}
+    ${renderSimActivation(simState.activation, { t, escapeHtml, errorCopy })}
     ${inventory.pendingDelete ? `<div class="app-feedback-alert" role="group" aria-label="${rawE(t("simDeleteSubmit"))}">
       <strong>${rawE(t("simDeleteConfirm", { iccid: inventory.pendingDelete }))}</strong>
       <p>${rawE(t("simDeleteHint"))}</p>
