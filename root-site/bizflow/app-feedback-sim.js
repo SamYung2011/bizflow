@@ -14,11 +14,6 @@ const SIM_IMEI_PATTERN = /^\d{15}$/;
 const KB_PER_MB = 1024;
 const KB_PER_GB = 1024 * 1024;
 
-const SIM_SOURCE_KEYS = Object.freeze({
-  device_report: "simSourceDeviceReport",
-  manual: "simSourceManual",
-});
-
 // A 20 (or 19) character alphanumeric string is an ICCID; anything up to 13
 // digits is the card number (msisdn). The two shapes never overlap, so the
 // operator types one box and the page picks the right query parameter.
@@ -755,7 +750,7 @@ export function renderSimCards({
           <th scope="col">${rawE(t("simDeviceImei"))}</th>
           <th scope="col">${rawE(t("simIccid"))}</th>
           <th scope="col">${rawE(t("simMsisdn"))}</th>
-          <th scope="col">${rawE(t("simSource"))}</th>
+          <th scope="col">${rawE(t("simUsedThisMonth"))}</th>
           <th scope="col">${rawE(t("status"))}</th>
           <th scope="col">${rawE(t("simExpiresAt"))}</th>
           <th scope="col">${rawE(t("simDaysLeft"))}</th>
@@ -781,7 +776,7 @@ export function renderSimCards({
                 <td>${e(row?.imei)}</td>
                 <td>${e(iccid)}</td>
                 <td>${e(row?.msisdn)}</td>
-                <td>${e(SIM_SOURCE_KEYS[row?.source] ? t(SIM_SOURCE_KEYS[row.source]) : row?.source)}</td>
+                <td>${e(dataText(row?.usedKb))}</td>
                 <td>${e(row?.statusLabel)}</td>
                 <td>${e(row?.expiresAt)}</td>
                 <td><span class="app-feedback-sim-days app-feedback-sim-days--${rawE(level || "unknown")}">${e(daysText)}</span></td>

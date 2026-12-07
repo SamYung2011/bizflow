@@ -1771,6 +1771,7 @@ const simCardsFixture = {
       statusLabel: "正常",
       expiresAt: "2026-12-31 23:59:59",
       daysLeft: 119,
+      usedKb: 0,
       remainKb: 87214,
       snapshotAt: 1788345671734,
       snapshotError: null,
@@ -2033,7 +2034,10 @@ assert.match(
   "the top-up button ships disabled this round",
 );
 assert.ok(simHtml.includes(appFeedbackCopy.zh.simCached));
-assert.ok(simHtml.includes(appFeedbackCopy.zh.simSourceDeviceReport));
+const simListHtml = simHtml.slice(simHtml.indexOf("data-sim-cards-search"), simHtml.indexOf("data-sim-manual"));
+assert.match(simListHtml, />當月已使用流量</);
+assert.match(simListHtml, />0 KB</);
+assert.doesNotMatch(simListHtml, />來源</);
 
 simRenderState.lookup = {
   ...simLookupFixture,
