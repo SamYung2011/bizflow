@@ -49,6 +49,7 @@ import {
   isAllowedHonnmonoUpstream,
   isAllowedOtaAdminBase,
   isMainAccessRoute,
+  isOneLinkGroupPermissionError,
   mapHonnmonoAdminPath,
   mapFlashAdminPath,
   mapOtaAdminPath,
@@ -494,6 +495,9 @@ Deno.serve(async (req) => {
     } catch (_) {
       return json({ error: "Honnmono admin service invalid response" }, 502);
     }
+  }
+  if (isOneLinkGroupPermissionError(upstreamPath, upstream.status, body)) {
+    return json({ error: "onelink_group_not_subscribed" }, 403);
   }
   if (upstream.status === 401 || upstream.status === 403) {
     return json({ error: "Honnmono admin service unavailable" }, 502);

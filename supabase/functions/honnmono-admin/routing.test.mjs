@@ -14,6 +14,7 @@ import {
   isAllowedHonnmonoUpstream,
   isAllowedOtaAdminBase,
   isMainAccessRoute,
+  isOneLinkGroupPermissionError,
   mapHonnmonoAdminPath,
   mapFlashAdminPath,
   mapOtaAdminPath,
@@ -22,6 +23,15 @@ import {
   upstreamTimeoutFor,
   validateOtaAdminBody,
 } from "./routing.mjs";
+
+test("passes only the explicit SIM discovery permission error to the administrator", () => {
+  const error = { error: "onelink_group_not_subscribed", detail: "internal details" };
+  const path = "/internal/admin/sim/cards/sync";
+  assert.equal(isOneLinkGroupPermissionError(path, 403, error), true);
+  assert.equal(isOneLinkGroupPermissionError(path, 401, error), false);
+  assert.equal(isOneLinkGroupPermissionError(path, 403, { error: "Forbidden" }), false);
+  assert.equal(isOneLinkGroupPermissionError("/internal/admin/sim/cards", 403, error), false);
+});
 
 test("promo permits staff reads, writes and PATCH while rejecting DELETE and traversal", () => {
   for (const [path, method] of [["/promo/offers", "GET"], ["/promo/offers", "POST"],

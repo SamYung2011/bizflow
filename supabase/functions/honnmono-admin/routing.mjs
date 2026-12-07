@@ -9,6 +9,11 @@ export const SIM_LOOKUP_TIMEOUT_MS = 60_000;
 export const MAX_REQUEST_JSON_BYTES = 16_384;
 export const SIM_IMPORT_MAX_REQUEST_BYTES = 65_536;
 
+export function isOneLinkGroupPermissionError(upstreamPath, status, body) {
+  return upstreamPath === "/internal/admin/sim/cards/sync" && status === 403 &&
+    body?.error === "onelink_group_not_subscribed";
+}
+
 // One SIM lookup fans out to five or six OneLink calls behind Shenzhen
 // (S00 -> R00 -> U07/U12 -> B01 -> S04/M40/S02), and a forced refresh repeats the
 // whole chain, so both get a minute instead of the default ten seconds.
