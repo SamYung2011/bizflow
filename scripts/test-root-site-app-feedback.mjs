@@ -1536,7 +1536,7 @@ for (const upstreamPath of [
   );
 }
 assert.equal(maxRequestBytesFor("/internal/admin/sim/lookup"), MAX_REQUEST_JSON_BYTES);
-assert.equal(upstreamTimeoutFor("/internal/admin/sim/cards/import"), UPSTREAM_TIMEOUT_MS);
+assert.equal(upstreamTimeoutFor("/internal/admin/sim/cards/import"), SIM_LOOKUP_TIMEOUT_MS);
 // The Deno entrypoint cannot be imported from Node, so pin that it actually
 // asks routing.mjs for the budget instead of hard-coding one.
 assert.match(
@@ -1737,13 +1737,7 @@ const simLookupFixture = {
       },
     ],
   },
-  balance: {
-    accountName: "Honnmono",
-    amount: "0.62",
-    overDue: "5",
-    lateFee: "0",
-    conSume: "10",
-  },
+  accountTail: "654006",
   device: {
     certid: "0DB897034096400000EC7547",
     imei: "862635066123456",
@@ -1796,6 +1790,7 @@ const simController = createSimCardController({
   },
   focus: () => {},
   request: async (path, options = {}) => {
+    if (path === "/sim/accounts") return { items: [], pending: false };
     simCalls.push([path, options]);
     assert.doesNotThrow(
       () => assertHonnmonoAdminRequest(path, options.method ?? "GET"),
@@ -1915,6 +1910,7 @@ const batchController = createSimCardController({
   isSimTab: () => true,
   rerender: () => {},
   request: async (path, options) => {
+    if (path === "/sim/accounts") return { items: [], pending: false };
     assert.equal(options.signal, batchScope.signal);
     assertHonnmonoAdminRequest(path, options.method ?? "GET");
     if (path.startsWith("/sim/cards?")) {
@@ -1992,7 +1988,8 @@ simRenderState.lookup = {
   cached: true,
   errors: { status: "<img src=x onerror=alert(1)> 12010 查不到" },
 };
-simRenderState.cards.rows = simCardsFixture.items;
+simRenderState.cards.rows = simCardsFixture.items.map((row) => ({ ...row, accountTail: "654006" }));
+simRenderState.accounts.rows = [{ id: "800000654006", tail: "654006", cardCount: 1, stoppedCount: 0, arrearsFen: 1018 }];
 simRenderState.cards.total = simCardsFixture.total;
 simRenderState.cards.loaded = true;
 const simHtml = renderSimCards({
@@ -2024,8 +2021,9 @@ assert.match(simHtml, /data-sim-view="89860480192090995900"/);
 assert.match(simHtml, /data-sim-refresh-card="89860480192090995900"/);
 assert.match(simHtml, /data-sim-manual/);
 assert.match(simHtml, /data-sim-import-lines/);
-assert.match(simHtml, /data-sim-recharge-card="89860480192090995900"/);
-assert.match(simHtml, /data-sim-recharge-action="batch"/);
+assert.match(simHtml, /data-sim-account-open="800000654006"/);
+assert.ok(simHtml.indexOf("data-sim-account-open") < simHtml.indexOf("data-sim-query"));
+assert.match(simHtml, /¥10\.18/);
 assert.ok(simHtml.includes(appFeedbackCopy.zh.simCached));
 const simListHtml = simHtml.slice(simHtml.indexOf("data-sim-cards-search"), simHtml.indexOf("data-sim-manual"));
 assert.match(simListHtml, />當月已使用流量</);
@@ -2036,7 +2034,6 @@ simRenderState.lookup = {
   ...simLookupFixture,
   renewal: { expiresAt: "2026-08-01 00:00:00", daysLeft: -33, dueAt: "2026-08-01" },
   usage: null,
-  balance: null,
   offerings: null,
   errors: {},
 };

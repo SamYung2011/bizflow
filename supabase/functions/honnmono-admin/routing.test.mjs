@@ -258,10 +258,10 @@ test("gives the SIM lookup and refresh a 60s upstream budget", () => {
     upstreamTimeoutFor("/internal/admin/device/unbind"),
     DEVICE_UNBIND_TIMEOUT_MS,
   );
-  // Everything else, the other SIM routes included, keeps the 10s default.
+  assert.equal(upstreamTimeoutFor("/internal/admin/sim/cards/import"), SIM_LOOKUP_TIMEOUT_MS);
+  assert.equal(upstreamTimeoutFor("/internal/admin/sim/accounts"), SIM_LOOKUP_TIMEOUT_MS);
   for (const upstreamPath of [
     "/internal/admin/sim/cards",
-    "/internal/admin/sim/cards/import",
     "/internal/admin/feedback",
     "/internal/admin/feedback/42/log-link",
     "/internal/admin/device/binding",

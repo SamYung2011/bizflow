@@ -1,4 +1,4 @@
-import { simRechargeCopy } from "./app-feedback-sim-recharge-i18n.js";
+import { simAccountsCopy } from "./app-feedback-sim-accounts-i18n.js";
 import { simInventoryCopy } from "./app-feedback-sim-inventory-i18n.js";
 
 const zh = {
@@ -841,13 +841,6 @@ Object.assign(zh, {
   simSizeKb: "{size} KB",
   simSizeMb: "{size} MB",
   simSizeGb: "{size} GB",
-  simBalance: "企業帳戶餘額",
-  simBalanceAccount: "帳戶名稱",
-  simBalanceAmount: "餘額",
-  simBalanceOverdue: "欠費",
-  simBalanceLateFee: "滯納金",
-  simBalanceConsume: "當月未出帳",
-  simBalanceHint: "這是全公司共用的企業帳戶，不是單張卡的餘額。",
   simFetchedAt: "拉取時間",
   simCached: "快取資料",
   simLive: "即時拉取",
@@ -950,13 +943,6 @@ Object.assign(en, {
   simSizeKb: "{size} KB",
   simSizeMb: "{size} MB",
   simSizeGb: "{size} GB",
-  simBalance: "Enterprise account balance",
-  simBalanceAccount: "Account name",
-  simBalanceAmount: "Balance",
-  simBalanceOverdue: "Overdue",
-  simBalanceLateFee: "Late fee",
-  simBalanceConsume: "Unbilled this month",
-  simBalanceHint: "This is the shared company account, not the balance of a single card.",
   simFetchedAt: "Fetched at",
   simCached: "Cached",
   simLive: "Fetched live",
@@ -1059,13 +1045,6 @@ Object.assign(fr, {
   simSizeKb: "{size} Ko",
   simSizeMb: "{size} Mo",
   simSizeGb: "{size} Go",
-  simBalance: "Solde du compte entreprise",
-  simBalanceAccount: "Nom du compte",
-  simBalanceAmount: "Solde",
-  simBalanceOverdue: "Impayé",
-  simBalanceLateFee: "Pénalité de retard",
-  simBalanceConsume: "Non facturé ce mois",
-  simBalanceHint: "Il s’agit du compte d’entreprise partagé, pas du solde d’une carte.",
   simFetchedAt: "Récupéré le",
   simCached: "Données en cache",
   simLive: "Données en direct",
@@ -1284,9 +1263,9 @@ Object.assign(fr, {
   setparamSuperseded: "Non envoyé : le courant a été modifié de nouveau, la dernière modification s'applique",
 });
 
-Object.assign(zh, simInventoryCopy.zh, simRechargeCopy.zh);
-Object.assign(en, simInventoryCopy.en, simRechargeCopy.en);
-Object.assign(fr, simInventoryCopy.fr, simRechargeCopy.fr);
+Object.assign(zh, simInventoryCopy.zh, simAccountsCopy.zh);
+Object.assign(en, simInventoryCopy.en, simAccountsCopy.en);
+Object.assign(fr, simInventoryCopy.fr, simAccountsCopy.fr);
 export const appFeedbackCopy = { zh, en, fr };
 
 export function translateAppFeedback(lang, key, values = {}) {

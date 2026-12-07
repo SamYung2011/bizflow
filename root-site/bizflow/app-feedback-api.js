@@ -32,8 +32,9 @@ const ALLOWED_REQUESTS = [
   { method: "POST", path: /^\/sim\/cards\/sync$/ },
   { method: "DELETE", path: /^\/sim\/cards\/[0-9A-Za-z]{19,20}$/ },
   { method: "POST", path: /^\/sim\/refresh$/ },
-  { method: "GET", path: /^\/sim\/recharge\/orders\?iccid=[0-9A-Z]{19,20}$/ },
-  { method: "POST", path: /^\/sim\/recharge\/(?:orders|batch-file|orders\/[0-9a-f]{32}\/check)$/ },
+  { method: "GET", path: /^\/sim\/accounts(?:\?accountId=[0-9]{1,32})?$/ },
+  { method: "GET", path: /^\/sim\/accounts\/[0-9]{1,32}\/recharge$/ },
+  { method: "POST", path: /^\/sim\/accounts\/[0-9]{1,32}\/recharge(?:\/[0-9a-f]{32}\/check)?$/ },
 ];
 
 export class HonnmonoAdminError extends Error {
@@ -121,18 +122,13 @@ export async function callHonnmonoAdmin(
       "device_not_found",
       "onelink_group_not_subscribed",
       "sim_sync_busy",
-      "simRechargeInvalidCard",
+      "simRechargeInvalidAccount",
       "simRechargeInvalidAmount",
-      "simRechargeMissingNumber",
-      "simRechargeInvalidSelection",
-      "simRechargeDuplicateCards",
-      "simRechargeOpenOrder",
       "simRechargeCooldown",
       "simRechargeProviderUnavailable",
       "simRechargeProviderPermission",
       "simRechargeProviderResponse",
       "simRechargeNoOrder",
-      "simRechargeNumberChanged",
     ]);
     const error = new HonnmonoAdminError(
       allowedBackendCodes.has(backendCode) ? backendCode : "upstreamError",

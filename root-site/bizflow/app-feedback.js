@@ -270,18 +270,13 @@ function simErrorCopy(error) {
         "simBatchListChanged",
         "onelink_group_not_subscribed",
         "sim_sync_busy",
-        "simRechargeInvalidCard",
+        "simRechargeInvalidAccount",
         "simRechargeInvalidAmount",
-        "simRechargeMissingNumber",
-        "simRechargeInvalidSelection",
-        "simRechargeDuplicateCards",
-        "simRechargeOpenOrder",
         "simRechargeCooldown",
         "simRechargeProviderUnavailable",
         "simRechargeProviderPermission",
         "simRechargeProviderResponse",
         "simRechargeNoOrder",
-        "simRechargeNumberChanged",
       ].includes(error.code)
     ) {
       return t(error.code);
@@ -1656,7 +1651,9 @@ function switchAppTab(nextTab) {
   if (state.activeTab === nextTab) return;
   if (state.activeTab === "prompts" && !canLeavePrompts()) return;
   activeAdapterOtaLoader?.cancel();
+  const previousTab = state.activeTab;
   state.activeTab = nextTab;
+  if (previousTab === "sim" || nextTab === "sim") activeSimController?.accounts.visibilityChanged();
   state.detailRequest += 1;
   state.selectedId = null;
   state.detail = null;
@@ -1678,7 +1675,7 @@ function switchAppTab(nextTab) {
     return;
   }
   if (nextTab === "sim") {
-    // SIM lookups are one-shot operator queries, so this tab polls nothing.
+    // Account payments manage their own checks while the SIM tab is visible.
     activePoller?.pause();
     rerender();
     void activeSimController?.openCards();
@@ -1711,17 +1708,15 @@ function onFeedbackClick(event) {
     switchAppTab(tab.getAttribute("data-app-feedback-tab"));
     return;
   }
-  const topUpCard = event.target.closest?.("[data-sim-recharge-card]:not(:disabled)");
-  if (topUpCard) {
-    void activeSimController?.recharge.openSingle(topUpCard.dataset.simRechargeCard, topUpCard.dataset.simRechargeNumber);
+  const accountButton = event.target.closest?.("[data-sim-account-open]");
+  if (accountButton) {
+    void activeSimController?.accounts.open(accountButton.dataset.simAccountOpen);
     return;
   }
-  const topUpAction = event.target.closest?.("[data-sim-recharge-action]:not(:disabled)")?.dataset.simRechargeAction;
-  const topUp = activeSimController?.recharge;
-  if (topUpAction === "batch") return topUp?.openBatch();
-  if (topUpAction === "page") return topUp?.selectPage();
-  if (topUpAction === "close") return topUp?.close();
-  if (topUpAction === "check") { void topUp?.check(); return; }
+  if (event.target.closest?.("[data-sim-account-close]")) {
+    activeSimController?.accounts.close();
+    return;
+  }
   const simView = event.target.closest?.("[data-sim-view]");
   const simDelete = event.target.closest?.("[data-sim-delete]");
   if (simDelete && !simDelete.disabled) {
@@ -1950,7 +1945,7 @@ function onFeedbackClick(event) {
 
 function onFeedbackInput(event) {
   if (event.target.matches("[data-sim-recharge-amount]")) {
-    activeSimController?.recharge.setAmount(event.target.value);
+    activeSimController?.accounts.setAmount(event.target.value);
     return;
   }
   if (state?.activeTab === "devices" && state.adapters.kind === "setparam" && activeSetparamController?.onInput(event.target)) return;
@@ -2009,10 +2004,6 @@ function onFeedbackInput(event) {
 }
 
 function onFeedbackChange(event) {
-  if (event.target.matches("[data-sim-recharge-select]")) {
-    activeSimController?.recharge.choose(event.target.dataset.simRechargeSelect, event.target.checked);
-    return;
-  }
   if (event.target.matches("[data-legacy-ota-file]")) {
     activeOtaController?.selectLegacyFile(
       event.target.getAttribute("data-legacy-ota-file"),
@@ -2046,9 +2037,9 @@ function onFeedbackChange(event) {
 }
 
 function onFeedbackSubmit(event) {
-  if (event.target.matches("[data-sim-recharge-form]")) {
+  if (event.target.matches("[data-sim-account-pay]")) {
     event.preventDefault();
-    void activeSimController?.recharge.submit();
+    void activeSimController?.accounts.submit();
     return;
   }
   if (event.target.matches("[data-adapter-search]")) {
@@ -2224,6 +2215,11 @@ export async function mountPage({
     scope,
     isActive: () => isActive(instance, scope),
     isSimTab: () => state?.activeTab === "sim",
+    isPageVisible: () => document.visibilityState === "visible",
+    showRechargeCountdown: (value) => {
+      const clock = document.querySelector("[data-sim-recharge-clock]");
+      if (clock) clock.textContent = value;
+    },
     rerender,
     focus: (selector) =>
       scope.animationFrame(() => document.querySelector(selector)?.focus()),
@@ -2256,6 +2252,7 @@ export async function mountPage({
       scope.listen(document, "submit", onFeedbackSubmit);
       scope.listen(document, "keydown", onFeedbackKeydown);
       scope.listen(document, "visibilitychange", () => {
+        simController.accounts.visibilityChanged();
         if (document.visibilityState === "visible" && state?.activeTab === "devices" && state.adapters.kind === "setparam" && !setparamController.hasPending()) {
           void setparamController.read({ quiet: true });
         }

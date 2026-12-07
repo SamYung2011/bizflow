@@ -8,7 +8,22 @@ export const DEVICE_UNBIND_TIMEOUT_MS = 90_000;
 export const SIM_LOOKUP_TIMEOUT_MS = 60_000;
 export const MAX_REQUEST_JSON_BYTES = 16_384;
 export const SIM_IMPORT_MAX_REQUEST_BYTES = 65_536;
-export const SIM_BATCH_RECHARGE_MAX_REQUEST_BYTES = 524_288;
+
+const SIM_ACCOUNT_RECHARGE = /^\/sim\/accounts\/[0-9]{1,32}\/recharge$/;
+const SIM_ACCOUNT_RECHARGE_CHECK = /^\/sim\/accounts\/[0-9]{1,32}\/recharge\/[0-9a-f]{32}\/check$/;
+
+function isSimAccountRoute(path, method) {
+  if (path === "/sim/accounts") return method === "GET";
+  if (SIM_ACCOUNT_RECHARGE_CHECK.test(path)) return method === "POST";
+  return (method === "GET" || method === "POST") && SIM_ACCOUNT_RECHARGE.test(path);
+}
+
+function isSimAccountUpstream(path) {
+  const prefix = "/internal/admin";
+  if (!path.startsWith(prefix + "/sim/accounts")) return false;
+  const subPath = path.slice(prefix.length);
+  return isSimAccountRoute(subPath, "GET") || isSimAccountRoute(subPath, "POST");
+}
 
 export function isOneLinkGroupPermissionError(upstreamPath, status, body) {
   return upstreamPath === "/internal/admin/sim/cards/sync" && status === 403 &&
@@ -16,7 +31,7 @@ export function isOneLinkGroupPermissionError(upstreamPath, status, body) {
 }
 
 // One SIM lookup fans out to five or six OneLink calls behind Shenzhen
-// (S00 -> R00 -> U07/U12 -> B01 -> S04/M40/S02), and a forced refresh repeats the
+// (S00 -> R00 -> U07/U12 -> B08 -> S04/M40/S02), and a forced refresh repeats the
 // whole chain, so both get a minute instead of the default ten seconds.
 export function upstreamTimeoutFor(upstreamPath) {
   if (upstreamPath === "/internal/admin/device/unbind") {
@@ -26,8 +41,8 @@ export function upstreamTimeoutFor(upstreamPath) {
     upstreamPath === "/internal/admin/sim/lookup" ||
     upstreamPath === "/internal/admin/sim/cards/sync" ||
     upstreamPath === "/internal/admin/sim/refresh" ||
-    upstreamPath === "/internal/admin/sim/recharge/orders" ||
-    /^\/internal\/admin\/sim\/recharge\/orders\/[0-9a-f]{32}\/check$/.test(upstreamPath)
+    upstreamPath === "/internal/admin/sim/cards/import" ||
+    isSimAccountUpstream(upstreamPath)
   ) {
     return SIM_LOOKUP_TIMEOUT_MS;
   }
@@ -39,9 +54,6 @@ export function upstreamTimeoutFor(upstreamPath) {
 export function maxRequestBytesFor(upstreamPath) {
   if (upstreamPath === "/internal/admin/sim/cards/import") {
     return SIM_IMPORT_MAX_REQUEST_BYTES;
-  }
-  if (upstreamPath === "/internal/admin/sim/recharge/batch-file") {
-    return SIM_BATCH_RECHARGE_MAX_REQUEST_BYTES;
   }
   return MAX_REQUEST_JSON_BYTES;
 }
@@ -126,10 +138,7 @@ export function mapHonnmonoAdminPath(pathname, method) {
   if (method === "POST" && normalized === "/sim/refresh") {
     return "/internal/admin/sim/refresh";
   }
-  if (
-    (method === "GET" && normalized === "/sim/recharge/orders") ||
-    (method === "POST" && /^\/sim\/recharge\/(?:orders|batch-file|orders\/[0-9a-f]{32}\/check)$/.test(normalized))
-  ) {
+  if (isSimAccountRoute(normalized, method)) {
     return `/internal/admin${normalized}`;
   }
   if (method === "GET" && normalized === "/ota/legacy-packages") {
@@ -250,7 +259,7 @@ export function isAllowedHonnmonoUpstream(url) {
       url.pathname === "/internal/admin/sim/cards/sync" ||
       /^\/internal\/admin\/sim\/cards\/[0-9A-Za-z]{19,20}$/.test(url.pathname) ||
       url.pathname === "/internal/admin/sim/refresh" ||
-      /^\/internal\/admin\/sim\/recharge\/(?:orders|batch-file|orders\/[0-9a-f]{32}\/check)$/.test(url.pathname) ||
+      isSimAccountUpstream(url.pathname) ||
       url.pathname === "/internal/admin/ota/legacy-packages" ||
       /^\/internal\/admin\/ota\/legacy-packages\/(150001|150002|150003|150004)$/.test(url.pathname)
     )

@@ -4,7 +4,8 @@ import {
 } from "./app-feedback-api.js";
 import { renderSimBatchFeedback, runSimBatchRefresh } from "./app-feedback-sim-batch.js";
 import { createSimInventoryController, createSimInventoryState } from "./app-feedback-sim-inventory.js";
-import { createSimRechargeController, createSimRechargeState, renderSimRecharge } from "./app-feedback-sim-recharge.js";
+import { createSimAccountsController, createSimAccountsState } from "./app-feedback-sim-accounts.js";
+import { renderSimAccounts } from "./app-feedback-sim-accounts-view.js";
 
 
 export const SIM_CARDS_PAGE_SIZE = 50;
@@ -38,7 +39,7 @@ export function simLookupSubPath(value, { refresh = false } = {}) {
   return `/sim/lookup?${params}${refresh ? "&refresh=1" : ""}`;
 }
 
-export function simCardsSubPath({ page = 1, query = "" } = {}) {
+export function simCardsSubPath({ page = 1, query = "", accountId = "" } = {}) {
   const safePage = Number.isSafeInteger(Number(page)) && Number(page) > 0
     ? Number(page)
     : 1;
@@ -48,6 +49,7 @@ export function simCardsSubPath({ page = 1, query = "" } = {}) {
   });
   const keyword = String(query ?? "").trim();
   if (keyword) params.set("q", keyword);
+  if (accountId) params.set("accountId", accountId);
   return `/sim/cards?${params}`;
 }
 
@@ -109,7 +111,7 @@ export function createSimCardState(saved = {}) {
         : "",
     queriedValue: "",
     inventory: createSimInventoryState(),
-    recharge: createSimRechargeState(),
+    accounts: createSimAccountsState(),
     lookup: null,
     lookupLoading: false,
     refetchLoading: false,
@@ -178,8 +180,10 @@ export function createSimCardController({
   scope,
   isActive,
   isSimTab,
+  isPageVisible = () => true,
   rerender,
   focus,
+  showRechargeCountdown = () => {},
   request = callHonnmonoAdmin,
 }) {
   const isCurrent = (sequence) =>
@@ -244,6 +248,7 @@ export function createSimCardController({
       if (isCurrent(sequence) && isSimTab()) {
         simState.queriedValue = value;
         simState.lookup = payload;
+        if (!payload.cached) void accounts.load();
       }
     } catch (error) {
       if (isCurrent(sequence)) {
@@ -361,7 +366,7 @@ export function createSimCardController({
         rerender();
       }
     }
-    if (isCurrent(sequence) && isSimTab()) await loadCards();
+    if (isCurrent(sequence) && isSimTab()) await reloadInventory();
   }
 
   async function refreshBatch() {
@@ -391,7 +396,7 @@ export function createSimCardController({
       batch.running = false;
       if (isActive() && !scope.signal.aborted) {
         cards.loaded = false;
-        if (isSimTab()) await loadCards();
+        if (isSimTab()) await reloadInventory();
       }
     }
   }
@@ -438,7 +443,7 @@ export function createSimCardController({
       }
     }
     if (isCurrent(sequence) && isSimTab() && simState.manual.result) {
-      await loadCards();
+      await reloadInventory();
     }
   }
 
@@ -483,13 +488,18 @@ export function createSimCardController({
       }
     }
     if (isCurrent(sequence) && isSimTab() && simState.importer.result) {
-      await loadCards();
+      await reloadInventory();
     }
+  }
+
+  async function reloadInventory(accountId = "") {
+    void accounts.load({ accountId });
+    await loadCards();
   }
 
   const inventory = createSimInventoryController({
     state: simState.inventory, request, signal: scope.signal, isActive, isSimTab,
-    rerender, loadCards,
+    rerender, loadCards: reloadInventory,
     canManage: () => !cards.batch.running && !cards.refreshingIccid &&
       !simState.lookupLoading && !simState.refetchLoading &&
       !simState.manual.submitting && !simState.importer.submitting,
@@ -507,14 +517,36 @@ export function createSimCardController({
     },
   });
 
-  const recharge = createSimRechargeController({
-    state: simState.recharge, request, signal: scope.signal, isActive, isSimTab, rerender, focus,
-    visibleCards: () => cards.rows,
+  const accounts = createSimAccountsController({
+    state: simState.accounts, request, signal: scope.signal,
+    isVisible: () => isActive() && isSimTab() && isPageVisible(),
+    rerender, focus, showCountdown: showRechargeCountdown, onMembership: loadCards,
+    onPaid: refreshAccountCards,
   });
+
+  async function refreshAccountCards(accountId) {
+    const cardWork = runSimBatchRefresh({
+      readPage: (page) => request(simCardsSubPath({ page, accountId }), { signal: scope.signal }),
+      pageCount: simCardsPageCount,
+      readIccid: (row) => row.iccid,
+      refresh: async (iccid) => {
+        const snapshot = await refreshSimCard(iccid);
+        if (isActive() && simState.lookup?.query?.iccid === iccid) simState.lookup = snapshot;
+        return snapshot;
+      },
+      signal: scope.signal,
+      report: () => {},
+    });
+    const [result] = await Promise.allSettled([cardWork, accounts.load({ accountId })]);
+    if (isActive() && isSimTab()) {
+      if (result.status === "rejected") cards.refreshError = result.reason;
+      await reloadInventory(accountId);
+    }
+  }
 
   return Object.freeze({
     ...inventory,
-    recharge,
+    accounts,
     setQueryInput,
     setCardsQueryInput,
     setManualField,
@@ -543,11 +575,7 @@ export function renderSimCards({
   const rawE = (value) => escapeHtml(value ?? "");
   const e = (value) => escapeHtml(value == null || value === "" ? "—" : value);
   const lookup = simState.lookup;
-  const { cards, inventory, recharge } = simState;
-  const rechargeCard = (iccid, number) => typeof iccid === "string" && iccid && /^\d{1,13}$/.test(number ?? "")
-    ? `<button type="button" class="app-feedback-button" data-sim-recharge-card="${rawE(iccid)}"
-        data-sim-recharge-number="${rawE(number)}"${recharge.busy ? " disabled" : ""}>${rawE(t("simRecharge"))}</button>`
-    : "";
+  const { cards, inventory } = simState;
   const inventoryBusy = cards.batch.running || inventory.deleting;
   const busy = simState.lookupLoading || simState.refetchLoading || inventoryBusy;
   const listBusy = cards.loading || inventoryBusy;
@@ -585,6 +613,7 @@ export function renderSimCards({
         ${detailRow("simIccid", card.iccid, { mono: true })}
         ${detailRow("simMsisdn", card.msisdn, { mono: true })}
         ${detailRow("simImsi", card.imsi, { mono: true })}
+        ${detailRow("simAccountTail", lookup.accountTail ? "…" + lookup.accountTail : null)}
         ${detailRow("simOpenDate", card.openDate)}
         ${detailRow("simActiveDate", card.activeDate)}
         ${detailRow("simRemark", card.remark)}
@@ -716,22 +745,6 @@ export function renderSimCards({
     );
   };
 
-  const renderBalance = () => {
-    if (!lookup?.balance) return section("simBalance", missing("balance"));
-    const balance = lookup.balance;
-    return section(
-      "simBalance",
-      `<dl class="app-feedback-device-details">
-        ${detailRow("simBalanceAccount", balance.accountName)}
-        ${detailRow("simBalanceAmount", balance.amount)}
-        ${detailRow("simBalanceOverdue", balance.overDue)}
-        ${detailRow("simBalanceLateFee", balance.lateFee)}
-        ${detailRow("simBalanceConsume", balance.conSume)}
-      </dl>
-      <p class="app-feedback-sim-hint">${rawE(t("simBalanceHint"))}</p>`,
-    );
-  };
-
   const renderMeta = () => {
     if (!lookup) return "";
     return `<p class="app-feedback-sim-meta">
@@ -749,8 +762,7 @@ export function renderSimCards({
       ${renderStatus()}
       ${renderOfferings()}
       ${renderRenewal()}
-      ${renderUsage()}
-      ${renderBalance()}`;
+      ${renderUsage()}`;
   };
 
   const detectedKind = detectSimQueryKind(simState.queryInput);
@@ -767,7 +779,6 @@ export function renderSimCards({
     ${simState.lookupError ? `<div class="app-feedback-alert">${rawE(t("simLookupError", { message: errorCopy(simState.lookupError) }))}</div>` : ""}
     ${simState.cards.refreshError ? `<div class="app-feedback-alert">${rawE(t("simRefreshError", { message: errorCopy(simState.cards.refreshError) }))}</div>` : ""}
     ${renderResult()}
-    ${rechargeCard(lookup?.card?.iccid ?? lookup?.query?.iccid, lookup?.card?.msisdn ?? lookup?.query?.msisdn)}
   </div>`;
 
   const pages = simCardsPageCount(cards.total);
@@ -786,6 +797,7 @@ export function renderSimCards({
           <th scope="col">${rawE(t("simMsisdn"))}</th>
           <th scope="col">${rawE(t("simUsedThisMonth"))}</th>
           <th scope="col">${rawE(t("status"))}</th>
+          <th scope="col">${rawE(t("simAccountTail"))}</th>
           <th scope="col">${rawE(t("simExpiresAt"))}</th>
           <th scope="col">${rawE(t("simDaysLeft"))}</th>
           <th scope="col">${rawE(t("simRemainThisMonth"))}</th>
@@ -812,6 +824,7 @@ export function renderSimCards({
                 <td>${e(row?.msisdn)}</td>
                 <td>${e(dataText(row?.usedKb))}</td>
                 <td>${e(row?.statusLabel)}</td>
+                <td>${e(row?.accountTail ? "…" + row.accountTail : null)}</td>
                 <td>${e(row?.expiresAt)}</td>
                 <td><span class="app-feedback-sim-days app-feedback-sim-days--${rawE(level || "unknown")}">${e(daysText)}</span></td>
                 <td>${e(dataText(row?.remainKb))}</td>
@@ -820,10 +833,6 @@ export function renderSimCards({
                   <button type="button" class="app-feedback-button" data-sim-view="${rawE(lookupValue)}"${lookupValue && !inventoryBusy ? "" : " disabled"}>${rawE(t("simView"))}</button>
                   <button type="button" class="app-feedback-button" data-sim-refresh-card="${rawE(iccid)}"${iccid && !cards.refreshingIccid && !inventoryBusy ? "" : " disabled"}>${rawE(t(refreshing ? "simRefreshingCard" : "simRefreshCard"))}</button>
                   <button type="button" class="app-feedback-button" data-sim-delete="${rawE(iccid)}"${!iccid || inventoryBusy || inventory.syncing ? " disabled" : ""}>${rawE(t("simDelete"))}</button>
-                  ${recharge.mode === "batch" && /^\d{1,13}$/.test(row?.msisdn ?? "") ? `<input type="checkbox"
-                    data-sim-recharge-select="${rawE(iccid)}" aria-label="${rawE(t("simRechargeCard", { number: row.msisdn }))}"
-                    ${recharge.selected.has(iccid) ? "checked" : ""} ${recharge.busy ? "disabled" : ""}>`
-                    : rechargeCard(iccid, row?.msisdn)}
                 </td>
               </tr>`;
             })
@@ -843,10 +852,8 @@ export function renderSimCards({
       <span class="app-feedback-total">${rawE(t("simTotalCards", { count: cards.total }))}</span>
       <button type="button" class="app-feedback-button" data-sim-cards-refresh${listBusy ? " disabled" : ""}>${rawE(t(cards.loading ? "refreshing" : "refresh"))}</button>
       <button type="button" class="app-feedback-button" data-sim-batch-refresh title="${rawE(t("simBatchRefreshTitle"))}"${canRefreshSimBatch(simState) ? "" : " disabled"}>${rawE(t("simBatchRefresh"))}</button>
-      <button type="button" class="app-feedback-button" data-sim-recharge-action="batch"${!cards.total || recharge.busy ? " disabled" : ""}>${rawE(t("simRechargeBatch"))}</button>
       <button type="button" class="app-feedback-button" data-sim-sync title="${rawE(t("simSyncScope"))}"${listBusy || busy || inventory.syncing || inventory.pendingDelete ? " disabled" : ""}>${rawE(t(inventory.syncing ? "simSyncing" : "simSync"))}</button>
     </div>
-    ${renderSimRecharge(recharge, { t, escapeHtml, formatTime, errorCopy })}
     ${renderSimBatchFeedback(cards.batch, { t, escapeHtml, errorCopy })}
     ${inventory.result ? `<p role="status">${rawE(t("simSyncResult", { ...inventory.result, state: t(inventory.result.done ? "simSyncDone" : "simSyncProgress") }))}</p>` : ""}
     ${inventory.syncError ? `<div class="app-feedback-alert">${rawE(t("simSyncError", { message: errorCopy(inventory.syncError) }))}</div>` : ""}
@@ -928,5 +935,6 @@ export function renderSimCards({
     }
   </div>`;
 
-  return `${lookupCard}${listCard}${entryCard}`;
+  const accounts = renderSimAccounts({ state: simState.accounts, t, escapeHtml, errorCopy });
+  return `${accounts}${lookupCard}${listCard}${entryCard}`;
 }

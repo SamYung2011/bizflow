@@ -1129,25 +1129,120 @@
   font-size: var(--font-description-size);
 }
 
-.app-feedback-sim-recharge-panel {
-  display: grid;
-  gap: var(--space-10);
-  justify-items: start;
-  padding: var(--space-10);
-  margin-bottom: var(--space-10);
-  border: 1px solid var(--gray-10);
-  border-radius: var(--radius-10);
+.app-feedback-sim-accounts > .app-feedback-table-shell {
+  margin-top: var(--space-10);
 }
 
-.app-feedback-sim-recharge {
+.app-feedback-sim-account-table {
+  min-width: 0;
+  table-layout: fixed;
+}
+
+.app-feedback-sim-account-table th[scope="row"] {
+  background: transparent;
+  color: var(--gray-60);
+  font-variant-numeric: tabular-nums;
+}
+
+.app-feedback-sim-account-table tbody tr:last-child th {
+  border-bottom: 0;
+}
+
+.app-feedback-sim-account-table th:first-child {
+  width: 30%;
+}
+
+.app-feedback-sim-account-table th:last-child,
+.app-feedback-sim-account-table td:last-child {
+  text-align: right;
+}
+
+.app-feedback-sim-account-arrears,
+.app-feedback-sim-account-expiry time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
+.app-feedback-sim-account-panel {
+  display: grid;
+  gap: var(--space-10);
+  padding: var(--space-20);
+  margin-top: var(--space-20);
+  border: 1px solid var(--gray-10);
+  border-radius: var(--radius-10);
+  background: color-mix(in srgb, var(--blue) 3%, var(--white));
+}
+
+.app-feedback-sim-account-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-10);
+}
+
+.app-feedback-sim-account-panel-header h3,
+.app-feedback-sim-account-status {
+  margin: 0;
+}
+
+.app-feedback-sim-account-status.is-paid {
+  color: var(--green);
+  font-weight: 650;
+}
+
+.app-feedback-sim-recharge-form {
   display: flex;
   align-items: end;
   flex-wrap: wrap;
   gap: var(--space-10);
 }
 
-.app-feedback-sim-recharge .app-feedback-sim-hint {
-  margin-top: 0;
+.app-feedback-sim-account-checkout {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-10);
+  padding: var(--space-10) 0;
+}
+
+.app-feedback-sim-account-qr {
+  display: block;
+  width: min(100%, 384px);
+  aspect-ratio: 1;
+  background: var(--white);
+  border: 1px solid var(--gray-10);
+  border-radius: var(--radius-10);
+}
+
+.app-feedback-sim-account-checkout .app-feedback-sim-account-mobile {
+  display: none;
+}
+
+.app-feedback-sim-account-expiry {
+  display: flex;
+  gap: var(--space-10);
+  color: var(--gray-60);
+}
+
+@media (max-width: 700px), (pointer: coarse) and (hover: none) {
+  .app-feedback-sim-account-table th,
+  .app-feedback-sim-account-table td {
+    padding: var(--space-4);
+    overflow-wrap: break-word;
+    white-space: normal;
+  }
+
+  .app-feedback-sim-account-table th:last-child {
+    width: 23%;
+  }
+
+  .app-feedback-sim-account-qr,
+  .app-feedback-sim-account-scan {
+    display: none;
+  }
+
+  .app-feedback-sim-account-checkout .app-feedback-sim-account-mobile {
+    display: inline-flex;
+  }
 }
 
 @media (max-width: 768px) {
@@ -1248,7 +1343,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .app-feedback-sim-recharge {
+  .app-feedback-sim-recharge-form {
     align-items: stretch;
     flex-direction: column;
   }
