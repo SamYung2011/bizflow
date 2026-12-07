@@ -1,4 +1,4 @@
-import { canCreateRecharge, effectiveRechargeState, rechargeCountdown, rechargeMoney } from "./app-feedback-sim-accounts.js";
+import { canCreateRecharge, rechargeCountdown, rechargeMoney, rechargeRetryMinutes } from "./app-feedback-sim-accounts.js";
 
 const ORDER_COPY = {
   creating: "simRechargeChecking",
@@ -15,9 +15,12 @@ export function renderSimAccounts({ state, t, escapeHtml, errorCopy }) {
   const text = (key, args) => escapeHtml(t(key, args));
   const panel = state.panel;
   const order = panel?.order;
-  const orderState = effectiveRechargeState(order);
-  const payment = order?.payment && order.expiresAt > Date.now() ? order.payment : null;
-  const form = panel && canCreateRecharge(order) && order?.state !== "paid" ? `
+  const payment = order?.payment;
+  const orderCopy = order?.recheckTomorrow ? "simRechargeNextDay" : ORDER_COPY[order?.state];
+  const status = order?.state === "unknown"
+    ? text("simRechargeUnknown", { minutes: rechargeRetryMinutes(panel.retryAt) })
+    : text(orderCopy ?? "simRechargeChecking");
+  const form = panel && canCreateRecharge(order) ? `
     <form class="app-feedback-sim-recharge-form" data-sim-account-pay novalidate>
       <label class="app-feedback-sim-field">${text("simRechargeAmount")}
         <input class="app-feedback-control" type="text" maxlength="18" inputmode="decimal"
@@ -53,6 +56,7 @@ export function renderSimAccounts({ state, t, escapeHtml, errorCopy }) {
         <tbody>${rows}</tbody>
       </table></div>`
       : `<p class="app-feedback-sim-hint">${text(state.loading ? "simAccountsLoading" : "simAccountsEmpty")}</p>`}
+    ${state.unmapped > 0 ? `<p class="app-feedback-sim-hint">${text("simAccountsUnmapped", { count: state.unmapped })}</p>` : ""}
     ${state.listError ? `<p role="alert" class="app-feedback-alert">${escapeHtml(errorCopy(state.listError))}</p>` : ""}
     ${panel ? `<section class="app-feedback-sim-account-panel" aria-label="${text("simRechargeTitle", { tail: panel.account.tail })}">
       <div class="app-feedback-sim-account-panel-header">
@@ -61,7 +65,7 @@ export function renderSimAccounts({ state, t, escapeHtml, errorCopy }) {
       </div>
       ${form}
       ${order ? `<p class="app-feedback-sim-account-status${order.state === "paid" ? " is-paid" : ""}" role="status">
-        ${text(ORDER_COPY[orderState] ?? "simRechargeChecking")} · ¥${escapeHtml(rechargeMoney(order.amountFen))}
+        ${status} · ¥${escapeHtml(rechargeMoney(order.amountFen))}
       </p>` : ""}
       ${checkout}
       ${panel.error ? `<p class="app-feedback-alert" role="alert">${escapeHtml(errorCopy(panel.error))}</p>` : ""}

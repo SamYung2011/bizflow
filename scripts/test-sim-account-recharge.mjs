@@ -22,7 +22,7 @@ const flush = () => new Promise((resolve) => setImmediate(resolve));
 
 function makeController(handler, options = {}) {
   const state = createSimAccountsState();
-  state.rows = [ROW];
+  state.rows = [options.row ?? ROW];
   const lifetime = new AbortController();
   const calls = [];
   const clocks = [];
@@ -30,8 +30,10 @@ function makeController(handler, options = {}) {
   let id = 0;
   let visible = true;
   let time = Date.now();
-  const order = (status, payment = null) => ({
+  const order = (status, payment = null, extra = {}) => ({
     id: ORDER, accountId: ACCOUNT, amountFen: 1018, expiresAt: time + 30_000, state: status, payment,
+    pollInMs: ["creating", "checking", "waiting", "processing", "attention"].includes(status) ? 5000 : null,
+    retryInMs: null, ...extra,
   });
   const ctl = createSimAccountsController({
     state, signal: lifetime.signal, isVisible: () => visible, rerender: () => {}, focus: () => {},
@@ -163,7 +165,7 @@ test("after success the actual SIM controller requests only the paying account's
       simState: state, scope, isActive: () => true, isSimTab: () => true,
       rerender: () => {}, focus: () => {},
       request: async (path, options = {}) => {
-        if (path === PATH) return { order: { id: ORDER, state: "processing", accountId: ACCOUNT, expiresAt: Date.now() + 10000 } };
+        if (path === PATH) return { order: { id: ORDER, state: "processing", accountId: ACCOUNT, expiresAt: Date.now() + 10000, pollInMs: 5000 } };
         if (path.endsWith("/check")) return { order: { id: ORDER, state: "paid", accountId: ACCOUNT } };
         if (path === "/sim/accounts?accountId=" + ACCOUNT) {
           accountRequests.push(path);
@@ -191,12 +193,119 @@ test("after success the actual SIM controller requests only the paying account's
   scope.abort();
 });
 
-test("only processing keeps an expired order from blocking a new one", () => {
-  for (const state of ["waiting", "checking", "attention", "creating"]) {
-    assert.equal(canCreateRecharge({ state, expiresAt: 1000 }, 999), false);
-    assert.equal(canCreateRecharge({ state, expiresAt: 1000 }, 1000), true);
+test("opening the form clamps positive arrears and leaves zero or unknown arrears blank", async () => {
+  for (const [arrearsFen, expected] of [[1, "1.00"], [99, "1.00"], [50_001, "500.00"], [75_000, "500.00"], [0, ""], [null, ""]]) {
+    const view = makeController(() => ({ order: null }), { row: { ...ROW, arrearsFen } });
+    await view.ctl.open(ACCOUNT);
+    assert.equal(view.state.panel.amount, expected);
+    view.lifetime.abort();
   }
-  assert.equal(canCreateRecharge({ state: "processing", expiresAt: 1 }, 999), false);
+});
+
+test("the page keeps orders blocked until the server reports a terminal state", () => {
+  for (const state of ["waiting", "checking", "attention", "creating", "unknown", "processing", "paid"]) {
+    assert.equal(canCreateRecharge({ state, expiresAt: 1 }), false);
+  }
+  for (const state of ["failed", "expired"]) {
+    assert.equal(canCreateRecharge({ state }), true);
+  }
+  assert.equal(canCreateRecharge(null), true);
+});
+
+test("uses the server's five-second, fifteen-second and grace delays", async () => {
+  const replies = [
+    { state: "waiting", delay: 5_000 },
+    { state: "waiting", delay: 15_000 },
+    { state: "checking", delay: 120_000 },
+    { state: "expired", delay: null },
+  ];
+  let checks = 0;
+  const view = makeController((path, options, order) => {
+    if (path === PATH) return { order: order("checking") };
+    const reply = replies[checks++];
+    return { order: order(reply.state, reply.state === "waiting" ? PAYMENT : null, { pollInMs: reply.delay }) };
+  });
+  await view.ctl.open(ACCOUNT);
+  await flush();
+  assert.equal(checks, 1);
+  await view.advance(4999);
+  assert.equal(checks, 1);
+  await view.advance(1);
+  assert.equal(checks, 2);
+  await view.advance(14_999);
+  assert.equal(checks, 2);
+  await view.advance(1);
+  assert.equal(checks, 3);
+  assert.equal(view.state.panel.order.payment, null);
+  assert.equal(canCreateRecharge(view.state.panel.order), false);
+  await view.advance(119_999);
+  assert.equal(checks, 3);
+  await view.advance(1);
+  assert.equal(checks, 4);
+  assert.equal(canCreateRecharge(view.state.panel.order), true);
+  assert.equal(view.timers.size, 0);
+});
+
+test("an unknown order only reads the account once when the retry window ends", async () => {
+  let reopened = false;
+  const view = makeController((path, options, order) => {
+    assert.equal(path, PATH);
+    if (options.method === "POST") {
+      return { order: order("unknown", null, { retryInMs: 90_000 }) };
+    }
+    if (reopened) assert.ok(view.state.panel.retryAt > 0);
+    reopened = true;
+    return { order: null };
+  });
+  await view.ctl.open(ACCOUNT);
+  await view.ctl.submit();
+  assert.equal(view.state.panel.order.state, "unknown");
+  assert.equal(canCreateRecharge(view.state.panel.order), false);
+  assert.equal(view.calls.length, 2);
+  view.show(false);
+  await view.advance(30_000);
+  assert.equal(view.timers.size, 0);
+  view.show(true);
+  await view.advance(59_999);
+  assert.equal(view.calls.length, 2);
+  assert.equal(view.state.panel.order.state, "unknown");
+  await view.advance(1);
+  assert.deepEqual(view.calls.map(([path, method]) => [path, method]), [[PATH, "GET"], [PATH, "POST"], [PATH, "GET"]]);
+  assert.equal(view.state.panel.order, null);
+  assert.equal(view.timers.size, 0);
+});
+
+test("loads unmapped counts and shows the new notices in all locales", async () => {
+  let unmapped = 3;
+  const view = makeController((path) => {
+    assert.equal(path, "/sim/accounts");
+    return { items: [ROW], pending: false, unmapped };
+  });
+  await view.ctl.load();
+  assert.equal(view.state.unmapped, 3);
+  const unknown = { state: "unknown", amountFen: 1018 };
+  const deferred = { state: "processing", amountFen: 1018, recheckTomorrow: true };
+  for (const lang of ["zh", "en", "fr"]) {
+    const t = (key, values) => translateAppFeedback(lang, key, values);
+    const html = () => renderSimAccounts({
+      state: view.state, t, escapeHtml: (value) => String(value), errorCopy: () => "",
+    });
+    view.state.panel = { account: ROW, order: unknown, retryAt: Date.now() + 120_000 };
+    assert.ok(html().includes(t("simRechargeUnknown", { minutes: 2 })));
+    assert.ok(html().includes(t("simAccountsUnmapped", { count: 3 })));
+    assert.doesNotMatch(html(), /data-sim-account-pay/);
+    view.state.panel.order = deferred;
+    assert.ok(html().includes(t("simRechargeNextDay")));
+    assert.doesNotMatch(html(), /data-sim-account-pay/);
+  }
+  unmapped = 0;
+  await view.ctl.load();
+  assert.equal(view.state.unmapped, 0);
+  const t = (key, values) => translateAppFeedback("zh", key, values);
+  assert.ok(!renderSimAccounts({
+    state: view.state, t, escapeHtml: (value) => String(value), errorCopy: () => "",
+  }).includes(t("simAccountsUnmapped", { count: 0 })));
+  view.lifetime.abort();
 });
 
 test("account summary and payment instructions render in all three languages", () => {

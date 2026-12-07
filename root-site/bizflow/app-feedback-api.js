@@ -127,7 +127,6 @@ export async function callHonnmonoAdmin(
       "simRechargeCooldown",
       "simRechargeProviderUnavailable",
       "simRechargeProviderPermission",
-      "simRechargeProviderResponse",
       "simRechargeNoOrder",
     ]);
     const error = new HonnmonoAdminError(

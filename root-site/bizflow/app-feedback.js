@@ -275,7 +275,6 @@ function simErrorCopy(error) {
         "simRechargeCooldown",
         "simRechargeProviderUnavailable",
         "simRechargeProviderPermission",
-        "simRechargeProviderResponse",
         "simRechargeNoOrder",
       ].includes(error.code)
     ) {

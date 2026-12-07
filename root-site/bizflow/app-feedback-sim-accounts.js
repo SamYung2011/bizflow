@@ -1,7 +1,7 @@
 import { HonnmonoAdminError } from "./app-feedback-api.js";
 
-const ACTIVE_ORDERS = new Set(["creating", "checking", "waiting", "processing", "attention"]);
-const CHECK_INTERVAL_MS = 5_000;
+const CHECK_RETRY_MS = 15_000;
+const MINUTE_MS = 60_000;
 
 export function rechargeMoney(fen) {
   return Number.isSafeInteger(fen) ? (fen / 100).toFixed(2) : "";
@@ -19,17 +19,16 @@ export function rechargeCountdown(expiresAt, now = Date.now()) {
   return String(Math.floor(seconds / 60)).padStart(2, "0") + ":" + String(seconds % 60).padStart(2, "0");
 }
 
-export function effectiveRechargeState(order, now = Date.now()) {
-  if (ACTIVE_ORDERS.has(order?.state) && order.state !== "processing" && order.expiresAt <= now) return "expired";
-  return order?.state;
+export function rechargeRetryMinutes(retryAt, now = Date.now()) {
+  return Math.max(0, Math.ceil((retryAt - now) / MINUTE_MS));
 }
 
-export function canCreateRecharge(order, now = Date.now()) {
-  return !ACTIVE_ORDERS.has(effectiveRechargeState(order, now));
+export function canCreateRecharge(order) {
+  return !order || order.state === "expired" || order.state === "failed";
 }
 
 export function createSimAccountsState() {
-  return { rows: [], loading: false, listError: null, pending: false, panel: null };
+  return { rows: [], unmapped: 0, loading: false, listError: null, pending: false, panel: null };
 }
 
 export function createSimAccountsController({
@@ -70,22 +69,36 @@ export function createSimAccountsController({
     const remaining = order.expiresAt - now();
     showCountdown(rechargeCountdown(order.expiresAt, now()));
     if (remaining > 0) clockTimer = setTimer(() => armClock(order), Math.min(1000, remaining));
-    else repaint();
   }
 
-  function schedule() {
+  function schedule(checkDelay) {
     stopTimers();
-    const order = state.panel?.order;
-    if (!visible() || !ACTIVE_ORDERS.has(order?.state)) return;
-    armClock(order);
-    const untilExpiry = order.state === "processing" ? CHECK_INTERVAL_MS : order.expiresAt - now();
-    orderTimer = setTimer(() => { void check(); }, untilExpiry > 0 ? Math.min(CHECK_INTERVAL_MS, untilExpiry) : CHECK_INTERVAL_MS);
+    const panel = state.panel;
+    if (!visible() || !panel?.order || panel.busy) return;
+    if (panel.retryAt != null) {
+      const remaining = Math.max(0, panel.retryAt - now());
+      const untilNextMinute = remaining > 0 ? (remaining % MINUTE_MS || MINUTE_MS) : 0;
+      orderTimer = setTimer(() => {
+        if (!visible() || !samePanel(panel)) return;
+        if (panel.retryAt <= now()) {
+          void readOpenOrder(panel);
+        } else {
+          repaint();
+          schedule();
+        }
+      }, untilNextMinute);
+    } else if (panel.order.pollInMs != null) {
+      armClock(panel.order);
+      orderTimer = setTimer(() => { void check(); }, checkDelay ?? panel.order.pollInMs);
+    }
   }
 
   function applyOrder(panel, order) {
     const previous = panel.order;
     panel.order = order;
+    panel.retryAt = order?.retryInMs == null ? null : now() + order.retryInMs;
     if (previous?.state !== order?.state || previous?.id !== order?.id ||
+        previous?.recheckTomorrow !== order?.recheckTomorrow ||
         previous?.payment?.url !== order?.payment?.url) repaint();
     if (order?.state === "paid" && previous?.state !== "paid") void onPaid(panel.account.id);
   }
@@ -93,8 +106,9 @@ export function createSimAccountsController({
   async function check() {
     const panel = state.panel;
     const order = panel?.order;
-    if (!visible() || !ACTIVE_ORDERS.has(order?.state) || checkRequest || panel.busy) return;
+    if (!visible() || order?.pollInMs == null || checkRequest || panel.busy) return;
     const controller = new AbortController();
+    let checkDelay;
     checkRequest = controller;
     stopTimers();
     armClock(order);
@@ -104,15 +118,18 @@ export function createSimAccountsController({
       });
       if (!controller.signal.aborted && samePanel(panel)) applyOrder(panel, result.order);
     } catch (error) {
-      if (!controller.signal.aborted && samePanel(panel) && [401, 403, 404].includes(error?.status)) {
-        panel.error = error;
-        panel.order = null;
-        repaint();
+      if (!controller.signal.aborted && samePanel(panel)) {
+        if ([401, 403, 404].includes(error?.status)) {
+          panel.error = error;
+          applyOrder(panel, null);
+        } else {
+          checkDelay = CHECK_RETRY_MS;
+        }
       }
     } finally {
       if (checkRequest === controller) {
         checkRequest = null;
-        schedule();
+        schedule(checkDelay);
       }
     }
   }
@@ -136,6 +153,7 @@ export function createSimAccountsController({
           state.pending = result.pending;
         }
         state.rows = result.items;
+        state.unmapped = result.unmapped ?? 0;
         repaint();
       } while (!accountId && state.pending && visible());
     } catch (error) {
@@ -150,31 +168,46 @@ export function createSimAccountsController({
     }
   }
 
-  async function open(accountId) {
-    const account = state.rows.find((row) => row.id === accountId);
-    if (!account || !visible() || state.panel?.busy) return;
-    stopChecking();
-    const panel = { account, amount: rechargeMoney(account.arrearsFen), busy: true, order: null, error: null };
-    state.panel = panel;
+  function resumeOrder() {
+    if (state.panel?.order?.pollInMs != null) void check();
+    else schedule();
+  }
+
+  async function readOpenOrder(panel) {
+    panel.busy = true;
+    panel.error = null;
+    let loaded = false;
     repaint();
     try {
       const result = await request(accountPath(panel), { signal });
-      if (samePanel(panel)) panel.order = result.order;
+      if (samePanel(panel)) {
+        applyOrder(panel, result.order);
+        loaded = true;
+      }
     } catch (error) {
       if (samePanel(panel)) panel.error = error;
     } finally {
       if (samePanel(panel)) {
         panel.busy = false;
         repaint();
-        if (panel.order) void check();
-        else if (visible()) focus("[data-sim-recharge-amount]");
+        if (loaded) resumeOrder();
+        if (!panel.order && visible()) focus("[data-sim-recharge-amount]");
       }
     }
   }
 
+  function open(accountId) {
+    const account = state.rows.find((row) => row.id === accountId);
+    if (!account || !visible() || state.panel?.busy) return;
+    stopChecking();
+    const amount = account.arrearsFen > 0 ? rechargeMoney(Math.min(50_000, Math.max(100, account.arrearsFen))) : "";
+    state.panel = { account, amount, busy: false, order: null, error: null, retryAt: null };
+    return readOpenOrder(state.panel);
+  }
+
   async function submit() {
     const panel = state.panel;
-    if (!panel || panel.busy || !canCreateRecharge(panel.order, now()) || !visible()) return;
+    if (!panel || panel.busy || !canCreateRecharge(panel.order) || !visible()) return;
     const amountFen = parseRechargeAmount(panel.amount);
     if (amountFen == null) {
       panel.error = new HonnmonoAdminError("simRechargeInvalidAmount");
@@ -212,7 +245,7 @@ export function createSimAccountsController({
       if (!visible()) return pause();
       repaint();
       if (state.pending || !state.rows.length) void load();
-      void check();
+      resumeOrder();
     },
   };
 }
