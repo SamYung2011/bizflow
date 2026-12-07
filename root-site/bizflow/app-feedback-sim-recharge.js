@@ -184,7 +184,7 @@ export function renderSimRecharge(state, { t, escapeHtml, errorCopy, formatTime 
     ${paymentUrl ? `<a class="app-feedback-button app-feedback-button--primary"
       href="${escapeHtml(paymentUrl)}" target="_blank" rel="noopener noreferrer">${x("simRechargePay")}</a>
       <p class="app-feedback-sim-hint">${x("simRechargeExpiry", { time: formatTime(order.expiresAt) })}</p>` : ""}
-    ${order.orderNo ? `<button type="button" class="app-feedback-button" data-sim-recharge-action="check"${disabled}>${x("simRechargeCheck")}</button>` : ""}
+    ${order.orderNo || order.state === "creating" ? `<button type="button" class="app-feedback-button" data-sim-recharge-action="check"${disabled}>${x("simRechargeCheck")}</button>` : ""}
   </div>` : "";
   return `<section class="app-feedback-sim-recharge-panel" aria-label="${x(batch ? "simRechargeBatch" : "simRecharge")}">
     <h3>${x(batch ? "simRechargeBatch" : "simRecharge")}</h3>
