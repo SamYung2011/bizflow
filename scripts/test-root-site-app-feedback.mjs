@@ -1900,6 +1900,85 @@ assert.equal(simState.queriedValue, "89860480192090995900");
 assert.equal(simState.cards.refreshingIccid, "");
 assert.ok(simRenders >= 10);
 
+const batchCards = Array.from({ length: 51 }, (_, index) => ({
+  iccid: `898604A019209009${String(index).padStart(4, "0")}`,
+}));
+const batchState = createSimCardState({ simCardsQuery: "8986" });
+const batchCalls = [];
+const batchScope = new AbortController();
+let abortBatch = false;
+const batchController = createSimCardController({
+  simState: batchState,
+  scope: batchScope,
+  isActive: () => true,
+  isSimTab: () => true,
+  rerender: () => {},
+  request: async (path, options) => {
+    assert.equal(options.signal, batchScope.signal);
+    assertHonnmonoAdminRequest(path, options.method ?? "GET");
+    if (path.startsWith("/sim/cards?")) {
+      batchCalls.push(path);
+      const secondPage = path.includes("page=2");
+      return {
+        total: batchCards.length,
+        items: secondPage ? batchCards.slice(50) : batchCards.slice(0, 50),
+      };
+    }
+    assert.equal(path, "/sim/refresh");
+    assert.equal(options.method, "POST");
+    const { iccid } = options.body;
+    batchCalls.push(iccid);
+    if (abortBatch) batchScope.abort();
+    if (iccid === batchCards[0].iccid) return { errors: { usage: "<img src=x>" } };
+    if (iccid === batchCards[1].iccid) throw new Error("unavailable");
+    return { errors: {} };
+  },
+});
+await batchController.loadCards();
+batchCalls.length = 0;
+const batchPromise = batchController.refreshBatch();
+assert.equal(batchState.cards.batch.running, true);
+await Promise.all([
+  batchPromise,
+  batchController.refreshBatch(),
+  batchController.refreshCard(batchCards[0].iccid),
+]);
+assert.deepEqual(batchCalls, [
+  "/sim/cards?page=1&size=50&q=8986",
+  "/sim/cards?page=2&size=50&q=8986",
+  ...batchCards.map(({ iccid }) => iccid),
+  "/sim/cards?page=1&size=50&q=8986",
+]);
+const batchResult = batchState.cards.batch;
+assert.equal(batchResult.running, false);
+assert.equal(batchResult.progress.completed, 51);
+assert.equal(batchResult.progress.failed[0].iccid, batchCards[1].iccid);
+assert.equal(batchResult.progress.partial[0].iccid, batchCards[0].iccid);
+assert.equal(batchState.lookup, null);
+const batchHtml = renderSimCards({
+  simState: batchState,
+  t: (key, values) => translateAppFeedback("zh", key, values),
+  escapeHtml,
+  formatTime: () => "",
+  errorCopy: (error) => error.message,
+});
+assert.match(batchHtml, /data-sim-batch-refresh/);
+assert.match(batchHtml, /已處理 51 \/ 51 張，成功 49 張、部分資料 1 張、失敗 1 張/);
+assert.match(batchHtml, /&lt;img src=x&gt;/);
+assert.doesNotMatch(batchHtml, /<img src=x>/);
+
+abortBatch = true;
+batchCalls.length = 0;
+await batchController.refreshBatch();
+assert.equal(batchState.cards.batch.running, false);
+assert.equal(batchState.cards.batch.progress.completed, 0);
+assert.equal(batchState.cards.batch.error, null);
+assert.deepEqual(batchCalls, [
+  "/sim/cards?page=1&size=50&q=8986",
+  "/sim/cards?page=2&size=50&q=8986",
+  batchCards[0].iccid,
+]);
+
 const simT = (key, values = {}) => translateAppFeedback("zh", key, values);
 const simRenderState = createSimCardState();
 simRenderState.queryInput = "89860480192090995900";

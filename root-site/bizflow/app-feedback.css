@@ -1077,6 +1077,10 @@
   background: var(--blue);
 }
 
+.app-feedback-sim-batch-result {
+  margin-bottom: var(--space-10);
+}
+
 .app-feedback-sim-row-actions {
   display: flex;
   flex-wrap: wrap;

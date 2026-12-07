@@ -267,6 +267,7 @@ function simErrorCopy(error) {
         "simManualImeiValidation",
         "simImportRequired",
         "simImportTooManyLines",
+        "simBatchListChanged",
       ].includes(error.code)
     ) {
       return t(error.code);
@@ -1711,6 +1712,11 @@ function onFeedbackClick(event) {
   const simRefetch = event.target.closest?.("[data-sim-refetch]");
   if (simRefetch && !simRefetch.disabled) {
     void activeSimController?.refetch();
+    return;
+  }
+  const simBatchRefresh = event.target.closest?.("[data-sim-batch-refresh]");
+  if (simBatchRefresh && !simBatchRefresh.disabled) {
+    void activeSimController?.refreshBatch();
     return;
   }
   const simCardsRefresh = event.target.closest?.("[data-sim-cards-refresh]");
