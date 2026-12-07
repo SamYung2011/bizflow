@@ -1,3 +1,5 @@
+import { simInventoryCopy } from "./app-feedback-sim-inventory-i18n.js";
+
 const zh = {
   promptsTab: 'APP 提示詞',
   promptsSubtitle: '編輯 App 助手的提示詞',
@@ -1287,6 +1289,9 @@ Object.assign(fr, {
   setparamSuperseded: "Non envoyé : le courant a été modifié de nouveau, la dernière modification s'applique",
 });
 
+Object.assign(zh, simInventoryCopy.zh);
+Object.assign(en, simInventoryCopy.en);
+Object.assign(fr, simInventoryCopy.fr);
 export const appFeedbackCopy = { zh, en, fr };
 
 export function translateAppFeedback(lang, key, values = {}) {

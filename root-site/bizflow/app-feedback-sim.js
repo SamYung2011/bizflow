@@ -3,6 +3,7 @@ import {
   callHonnmonoAdmin,
 } from "./app-feedback-api.js";
 import { renderSimBatchFeedback, runSimBatchRefresh } from "./app-feedback-sim-batch.js";
+import { createSimInventoryController, createSimInventoryState } from "./app-feedback-sim-inventory.js";
 
 
 export const SIM_CARDS_PAGE_SIZE = 50;
@@ -106,6 +107,7 @@ export function createSimCardState(saved = {}) {
         ? normalizeSimQuery(saved.simQueryInput)
         : "",
     queriedValue: "",
+    inventory: createSimInventoryState(),
     lookup: null,
     lookupLoading: false,
     refetchLoading: false,
@@ -162,10 +164,11 @@ export function simManualRequestBody({ value, imei, remark }) {
   };
 }
 
-function canRefreshSimBatch({ cards, lookupLoading, refetchLoading, manual, importer }) {
+function canRefreshSimBatch({ cards, inventory, lookupLoading, refetchLoading, manual, importer }) {
   return cards.loaded && cards.total > 0 && !cards.error && !cards.loading &&
     !cards.refreshingIccid && !cards.batch.running && !lookupLoading &&
-    !refetchLoading && !manual.submitting && !importer.submitting;
+    !refetchLoading && !manual.submitting && !importer.submitting &&
+    !inventory.syncing && !inventory.deleting && !inventory.pendingDelete;
 }
 
 export function createSimCardController({
@@ -182,6 +185,7 @@ export function createSimCardController({
   const isCurrentCards = (sequence) =>
     isActive() && sequence === simState.cardsSequence;
   const { cards } = simState;
+  const inventoryIsChanging = () => cards.batch.running || simState.inventory.deleting;
   const refreshSimCard = (iccid) => request("/sim/refresh", {
     method: "POST",
     signal: scope.signal,
@@ -218,7 +222,7 @@ export function createSimCardController({
   }
 
   async function lookup({ refresh = false } = {}) {
-    if (cards.batch.running) return;
+    if (inventoryIsChanging()) return;
     const value = normalizeSimQuery(simState.queryInput);
     const subPath = simLookupSubPath(value, { refresh });
     if (!subPath) {
@@ -254,7 +258,7 @@ export function createSimCardController({
   }
 
   function refetch() {
-    if (cards.batch.running) return;
+    if (inventoryIsChanging()) return;
     if (!simState.queriedValue) return lookup();
     simState.queryInput = simState.queriedValue;
     return lookup({ refresh: true });
@@ -296,7 +300,7 @@ export function createSimCardController({
   }
 
   function searchCards() {
-    if (cards.batch.running) return;
+    if (inventoryIsChanging()) return;
     const query = String(cards.queryInput ?? "").trim();
     if (query !== cards.query) {
       cards.batch.progress = null;
@@ -308,7 +312,7 @@ export function createSimCardController({
   }
 
   function goToCardsPage(nextPage) {
-    if (cards.batch.running) return Promise.resolve();
+    if (inventoryIsChanging()) return Promise.resolve();
     const page = Number(nextPage);
     if (!Number.isSafeInteger(page) || page < 1) return Promise.resolve();
     if (page === simState.cards.page) return Promise.resolve();
@@ -317,7 +321,7 @@ export function createSimCardController({
   }
 
   function viewCard(value) {
-    if (cards.batch.running) return Promise.resolve();
+    if (inventoryIsChanging()) return Promise.resolve();
     const normalized = normalizeSimQuery(value);
     if (!detectSimQueryKind(normalized)) return Promise.resolve();
     simState.queryInput = normalized;
@@ -329,7 +333,7 @@ export function createSimCardController({
     const normalized = normalizeSimQuery(iccid);
     if (
       detectSimQueryKind(normalized) !== "iccid" ||
-      cards.batch.running ||
+      inventoryIsChanging() ||
       simState.cards.refreshingIccid
     ) {
       return;
@@ -391,7 +395,7 @@ export function createSimCardController({
   }
 
   async function submitManual() {
-    if (simState.manual.submitting || cards.batch.running) return;
+    if (simState.manual.submitting || inventoryIsChanging()) return;
     let body;
     try {
       body = simManualRequestBody({
@@ -437,7 +441,7 @@ export function createSimCardController({
   }
 
   async function submitImport() {
-    if (simState.importer.submitting || cards.batch.running) return;
+    if (simState.importer.submitting || inventoryIsChanging()) return;
     const lines = String(simState.importer.linesInput ?? "");
     const lineCount = simImportLineCount(lines);
     if (lineCount === 0) {
@@ -481,7 +485,28 @@ export function createSimCardController({
     }
   }
 
+  const inventory = createSimInventoryController({
+    state: simState.inventory, request, signal: scope.signal, isActive, isSimTab,
+    rerender, loadCards,
+    canManage: () => !cards.batch.running && !cards.refreshingIccid &&
+      !simState.lookupLoading && !simState.refetchLoading &&
+      !simState.manual.submitting && !simState.importer.submitting,
+    focusConfirm: () => focus("[data-sim-delete-cancel]"),
+    resetPage: () => { cards.page = 1; },
+    clearLookup: (iccid) => {
+      if (simState.lookup?.query?.iccid === iccid || simState.queriedValue === iccid) {
+        simState.requestSequence += 1;
+        simState.lookup = null;
+        simState.queriedValue = "";
+        simState.lookupLoading = false;
+        simState.refetchLoading = false;
+        simState.cards.refreshingIccid = "";
+      }
+    },
+  });
+
   return Object.freeze({
+    ...inventory,
     setQueryInput,
     setCardsQueryInput,
     setManualField,
@@ -510,10 +535,10 @@ export function renderSimCards({
   const rawE = (value) => escapeHtml(value ?? "");
   const e = (value) => escapeHtml(value == null || value === "" ? "—" : value);
   const lookup = simState.lookup;
-  const cards = simState.cards;
-  const batchRunning = cards.batch.running;
-  const busy = simState.lookupLoading || simState.refetchLoading || batchRunning;
-  const listBusy = cards.loading || batchRunning;
+  const { cards, inventory } = simState;
+  const inventoryBusy = cards.batch.running || inventory.deleting;
+  const busy = simState.lookupLoading || simState.refetchLoading || inventoryBusy;
+  const listBusy = cards.loading || inventoryBusy;
 
   const detailRow = (labelKey, value, { mono = false } = {}) =>
     `<div class="app-feedback-device-detail${mono ? " app-feedback-device-detail--mono" : ""}"><dt>${rawE(t(labelKey))}</dt><dd>${e(value)}</dd></div>`;
@@ -783,8 +808,9 @@ export function renderSimCards({
                 <td>${e(dataText(row?.remainKb))}</td>
                 <td>${e(formatTime(row?.snapshotAt))}${row?.snapshotError ? `<span class="app-feedback-sim-row-error">${rawE(t("simSnapshotErrorLabel", { message: row.snapshotError }))}</span>` : ""}</td>
                 <td class="app-feedback-sim-row-actions">
-                  <button type="button" class="app-feedback-button" data-sim-view="${rawE(lookupValue)}"${lookupValue && !batchRunning ? "" : " disabled"}>${rawE(t("simView"))}</button>
-                  <button type="button" class="app-feedback-button" data-sim-refresh-card="${rawE(iccid)}"${iccid && !cards.refreshingIccid && !batchRunning ? "" : " disabled"}>${rawE(t(refreshing ? "simRefreshingCard" : "simRefreshCard"))}</button>
+                  <button type="button" class="app-feedback-button" data-sim-view="${rawE(lookupValue)}"${lookupValue && !inventoryBusy ? "" : " disabled"}>${rawE(t("simView"))}</button>
+                  <button type="button" class="app-feedback-button" data-sim-refresh-card="${rawE(iccid)}"${iccid && !cards.refreshingIccid && !inventoryBusy ? "" : " disabled"}>${rawE(t(refreshing ? "simRefreshingCard" : "simRefreshCard"))}</button>
+                  <button type="button" class="app-feedback-button" data-sim-delete="${rawE(iccid)}"${!iccid || inventoryBusy || inventory.syncing ? " disabled" : ""}>${rawE(t("simDelete"))}</button>
                 </td>
               </tr>`;
             })
@@ -798,14 +824,25 @@ export function renderSimCards({
     <h2 class="app-feedback-sim-card-title">${rawE(t("simCardList"))}</h2>
     <div class="app-feedback-toolbar">
       <form class="app-feedback-search" data-sim-cards-search novalidate>
-        <input class="app-feedback-control" data-sim-cards-query value="${rawE(cards.queryInput)}" placeholder="${rawE(t("simCardSearchPlaceholder"))}" aria-label="${rawE(t("simCardSearchAria"))}"${batchRunning ? " disabled" : ""}>
+        <input class="app-feedback-control" data-sim-cards-query value="${rawE(cards.queryInput)}" placeholder="${rawE(t("simCardSearchPlaceholder"))}" aria-label="${rawE(t("simCardSearchAria"))}"${inventoryBusy ? " disabled" : ""}>
         <button type="submit" class="app-feedback-button app-feedback-button--primary"${listBusy ? " disabled" : ""}>${rawE(t("search"))}</button>
       </form>
       <span class="app-feedback-total">${rawE(t("simTotalCards", { count: cards.total }))}</span>
       <button type="button" class="app-feedback-button" data-sim-cards-refresh${listBusy ? " disabled" : ""}>${rawE(t(cards.loading ? "refreshing" : "refresh"))}</button>
       <button type="button" class="app-feedback-button" data-sim-batch-refresh title="${rawE(t("simBatchRefreshTitle"))}"${canRefreshSimBatch(simState) ? "" : " disabled"}>${rawE(t("simBatchRefresh"))}</button>
+      <button type="button" class="app-feedback-button" data-sim-sync title="${rawE(t("simSyncScope"))}"${listBusy || busy || inventory.syncing || inventory.pendingDelete ? " disabled" : ""}>${rawE(t(inventory.syncing ? "simSyncing" : "simSync"))}</button>
     </div>
     ${renderSimBatchFeedback(cards.batch, { t, escapeHtml, errorCopy })}
+    ${inventory.result ? `<p role="status">${rawE(t("simSyncResult", { ...inventory.result, state: t(inventory.result.done ? "simSyncDone" : "simSyncProgress") }))}</p>` : ""}
+    ${inventory.syncError ? `<div class="app-feedback-alert">${rawE(t("simSyncError", { message: errorCopy(inventory.syncError) }))}</div>` : ""}
+    ${inventory.pendingDelete ? `<div class="app-feedback-alert" role="group" aria-label="${rawE(t("simDeleteSubmit"))}">
+      <strong>${rawE(t("simDeleteConfirm", { iccid: inventory.pendingDelete }))}</strong>
+      <p>${rawE(t("simDeleteHint"))}</p>
+      <button type="button" class="app-feedback-button" data-sim-delete-confirm${inventory.deleting ? " disabled" : ""}>${rawE(t(inventory.deleting ? "simDeleting" : "simDeleteSubmit"))}</button>
+      <button type="button" class="app-feedback-button" data-sim-delete-cancel${inventory.deleting ? " disabled" : ""}>${rawE(t("cancel"))}</button>
+    </div>` : ""}
+    ${inventory.deleteError ? `<div class="app-feedback-alert">${rawE(t("simDeleteError", { message: errorCopy(inventory.deleteError) }))}</div>` : ""}
+    ${inventory.deleted ? `<p role="status">${rawE(t("simDeleted", { iccid: inventory.deleted }))}</p>` : ""}
     ${cards.error ? `<div class="app-feedback-alert">${rawE(t("simCardListError", { message: errorCopy(cards.error) }))}</div>` : ""}
     ${cardRows()}
     <nav class="app-feedback-pager" aria-label="${rawE(t("page", { page: cards.page, pages }))}">
@@ -836,7 +873,7 @@ export function renderSimCards({
         <span>${rawE(t("simManualRemarkLabel"))}</span>
         <input class="app-feedback-control" data-sim-manual-remark autocomplete="off" maxlength="200" value="${rawE(manual.remarkInput)}"${manual.submitting ? " disabled" : ""}>
       </label>
-      <button type="submit" class="app-feedback-button app-feedback-button--primary"${manual.submitting || batchRunning ? " disabled" : ""}>${rawE(t(manual.submitting ? "simManualSubmitting" : "simManualSubmit"))}</button>
+      <button type="submit" class="app-feedback-button app-feedback-button--primary"${manual.submitting || inventoryBusy ? " disabled" : ""}>${rawE(t(manual.submitting ? "simManualSubmitting" : "simManualSubmit"))}</button>
     </form>
     ${manual.error ? `<div class="app-feedback-alert">${rawE(t("simManualError", { message: errorCopy(manual.error) }))}</div>` : ""}
     ${manual.result ? `<div class="app-feedback-ota-success"><strong>${rawE(t("simManualSuccess", { iccid: manual.result?.iccid ?? manual.result?.msisdn ?? "" }))}</strong></div>` : ""}
@@ -844,7 +881,7 @@ export function renderSimCards({
     <p class="app-feedback-sim-hint">${rawE(t("simImportHint"))}</p>
     <form class="app-feedback-sim-import" data-sim-import novalidate>
       <textarea class="app-feedback-control app-feedback-sim-textarea" data-sim-import-lines rows="6" placeholder="${rawE(t("simImportPlaceholder"))}" aria-label="${rawE(t("simImportAria"))}"${importer.submitting ? " disabled" : ""}>${rawE(importer.linesInput)}</textarea>
-      <button type="submit" class="app-feedback-button app-feedback-button--primary"${importer.submitting || batchRunning ? " disabled" : ""}>${rawE(t(importer.submitting ? "simImportSubmitting" : "simImportSubmit"))}</button>
+      <button type="submit" class="app-feedback-button app-feedback-button--primary"${importer.submitting || inventoryBusy ? " disabled" : ""}>${rawE(t(importer.submitting ? "simImportSubmitting" : "simImportSubmit"))}</button>
     </form>
     ${importer.error ? `<div class="app-feedback-alert">${rawE(t("simImportError", { message: errorCopy(importer.error) }))}</div>` : ""}
     ${

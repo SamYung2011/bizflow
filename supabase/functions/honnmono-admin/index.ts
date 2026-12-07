@@ -24,6 +24,8 @@
 //   GET  /honnmono-admin/sim/cards?page&size&q
 //   POST /honnmono-admin/sim/cards
 //   POST /honnmono-admin/sim/cards/import
+//   POST /honnmono-admin/sim/cards/sync
+//   DELETE /honnmono-admin/sim/cards/{iccid}
 //   POST /honnmono-admin/sim/refresh
 //   GET/POST /honnmono-admin/northbound/... (staff cases and files)
 //

@@ -29,6 +29,8 @@ const ALLOWED_REQUESTS = [
   { method: "GET", path: /^\/sim\/cards(?:\?[^#]*)?$/ },
   { method: "POST", path: /^\/sim\/cards$/ },
   { method: "POST", path: /^\/sim\/cards\/import$/ },
+  { method: "POST", path: /^\/sim\/cards\/sync$/ },
+  { method: "DELETE", path: /^\/sim\/cards\/[0-9A-Za-z]{19,20}$/ },
   { method: "POST", path: /^\/sim\/refresh$/ },
 ];
 
@@ -109,12 +111,14 @@ export async function callHonnmonoAdmin(
     throw new HonnmonoAdminError("responseError", response.status);
   }
   if (!response.ok) {
-    const backendCode = parsed?.detail?.code;
+    const backendCode = parsed?.detail?.code ?? (subPath.startsWith("/sim/") ? parsed?.error : null);
     const allowedBackendCodes = new Set([
       "imei_ambiguous",
       "binding_changed",
       "device_charging",
       "device_not_found",
+      "onelink_group_not_subscribed",
+      "sim_sync_busy",
     ]);
     const error = new HonnmonoAdminError(
       allowedBackendCodes.has(backendCode) ? backendCode : "upstreamError",

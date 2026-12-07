@@ -268,6 +268,8 @@ function simErrorCopy(error) {
         "simImportRequired",
         "simImportTooManyLines",
         "simBatchListChanged",
+        "onelink_group_not_subscribed",
+        "sim_sync_busy",
       ].includes(error.code)
     ) {
       return t(error.code);
@@ -1667,7 +1669,7 @@ function switchAppTab(nextTab) {
     // SIM lookups are one-shot operator queries, so this tab polls nothing.
     activePoller?.pause();
     rerender();
-    if (!state.sim.cards.loaded) void activeSimController?.loadCards();
+    void activeSimController?.openCards();
     activeScope?.animationFrame(() =>
       document.querySelector("[data-sim-query]")?.focus(),
     );
@@ -1698,6 +1700,23 @@ function onFeedbackClick(event) {
     return;
   }
   const simView = event.target.closest?.("[data-sim-view]");
+  const simDelete = event.target.closest?.("[data-sim-delete]");
+  if (simDelete && !simDelete.disabled) {
+    activeSimController?.beginDelete(simDelete.getAttribute("data-sim-delete"));
+    return;
+  }
+  if (event.target.closest?.("[data-sim-delete-confirm]:not(:disabled)")) {
+    void activeSimController?.confirmDelete();
+    return;
+  }
+  if (event.target.closest?.("[data-sim-delete-cancel]:not(:disabled)")) {
+    activeSimController?.cancelDelete();
+    return;
+  }
+  if (event.target.closest?.("[data-sim-sync]:not(:disabled)")) {
+    void activeSimController?.syncCards({ force: true });
+    return;
+  }
   if (simView && !simView.disabled) {
     void activeSimController?.viewCard(simView.getAttribute("data-sim-view"));
     return;
@@ -2218,7 +2237,7 @@ export async function mountPage({
         if (state.adapters.kind === "setparam") void setparamController.read();
         else void loadAdapters();
       }
-      if (state.activeTab === "sim") void simController.loadCards();
+      if (state.activeTab === "sim") void simController.openCards();
     },
     canLeave: canLeavePrompts,
     captureState: () => ({

@@ -10,7 +10,7 @@ export const MAX_REQUEST_JSON_BYTES = 16_384;
 export const SIM_IMPORT_MAX_REQUEST_BYTES = 65_536;
 
 // One SIM lookup fans out to five or six OneLink calls behind Shenzhen
-// (S00 -> R00 -> U07/U12 -> B01 -> M40/S02), and a forced refresh repeats the
+// (S00 -> R00 -> U07/U12 -> B01 -> S04/M40/S02), and a forced refresh repeats the
 // whole chain, so both get a minute instead of the default ten seconds.
 export function upstreamTimeoutFor(upstreamPath) {
   if (upstreamPath === "/internal/admin/device/unbind") {
@@ -18,6 +18,7 @@ export function upstreamTimeoutFor(upstreamPath) {
   }
   if (
     upstreamPath === "/internal/admin/sim/lookup" ||
+    upstreamPath === "/internal/admin/sim/cards/sync" ||
     upstreamPath === "/internal/admin/sim/refresh"
   ) {
     return SIM_LOOKUP_TIMEOUT_MS;
@@ -104,6 +105,12 @@ export function mapHonnmonoAdminPath(pathname, method) {
   }
   if (method === "POST" && normalized === "/sim/cards/import") {
     return "/internal/admin/sim/cards/import";
+  }
+  if (method === "POST" && normalized === "/sim/cards/sync") {
+    return "/internal/admin/sim/cards/sync";
+  }
+  if (method === "DELETE" && /^\/sim\/cards\/[0-9A-Za-z]{19,20}$/.test(normalized)) {
+    return `/internal/admin${normalized}`;
   }
   if (method === "POST" && normalized === "/sim/refresh") {
     return "/internal/admin/sim/refresh";
@@ -223,6 +230,8 @@ export function isAllowedHonnmonoUpstream(url) {
       url.pathname === "/internal/admin/sim/lookup" ||
       url.pathname === "/internal/admin/sim/cards" ||
       url.pathname === "/internal/admin/sim/cards/import" ||
+      url.pathname === "/internal/admin/sim/cards/sync" ||
+      /^\/internal\/admin\/sim\/cards\/[0-9A-Za-z]{19,20}$/.test(url.pathname) ||
       url.pathname === "/internal/admin/sim/refresh" ||
       url.pathname === "/internal/admin/ota/legacy-packages" ||
       /^\/internal\/admin\/ota\/legacy-packages\/(150001|150002|150003|150004)$/.test(url.pathname)
