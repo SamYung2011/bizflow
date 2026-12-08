@@ -57,6 +57,8 @@ const adminRoutes = [
   ['/ota/package', 'POST'], ['/ota/package/inspect', 'POST'], ['/ota/legacy-packages', 'GET'],
   ['/ota/legacy-packages/150001', 'POST'], ['/sim/lookup', 'GET'], ['/sim/cards', 'GET'],
   ['/sim/cards', 'POST'], ['/sim/cards/import', 'POST'], ['/sim/refresh', 'POST'],
+  ['/sim/cards/89860480192090995900/activation', 'GET'],
+  ['/sim/cards/89860480192090995900/activation', 'POST'],
 ];
 await check('browser PATCH preflight is allowed without forwarding', async () => {
   const response = await handler(new Request('https://edge.fixture.invalid/honnmono-admin/promo/offers/42', {

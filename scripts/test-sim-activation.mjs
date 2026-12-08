@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { assertHonnmonoAdminRequest } from "../root-site/bizflow/app-feedback-api.js";
 import { translateAppFeedback } from "../root-site/bizflow/app-feedback-i18n.js";
 import { createSimCardController, createSimCardState, renderSimCards } from "../root-site/bizflow/app-feedback-sim.js";
 import {
@@ -19,6 +20,7 @@ function setup(handler, row = sim) {
     simState: state, scope: { signal: new AbortController().signal },
     isActive: () => true, isSimTab: () => true, rerender: () => {}, focus: () => {},
     request: (url, options) => {
+      assertHonnmonoAdminRequest(url, options.method);
       calls.push([url, options.method]);
       return handler();
     },
@@ -72,14 +74,17 @@ test("ineligible cards have no activation action", () => {
   assert.doesNotMatch(html(), /data-sim-activation-open/);
 });
 
-test("the activation proxy only routes the two administrator methods", () => {
+test("the browser and proxy only allow the two administrator activation methods", () => {
   const upstream = `/internal/admin${path}`;
   for (const method of ["GET", "POST"]) {
+    assert.doesNotThrow(() => assertHonnmonoAdminRequest(path, method));
     assert.equal(mapHonnmonoAdminPath(path, method), upstream);
     assert.equal(isMainAccessRoute(path, method), false);
   }
   assert.equal(mapHonnmonoAdminPath(path, "DELETE"), "");
   assert.equal(mapHonnmonoAdminPath("/sim/cards/123/activation", "POST"), "");
+  assert.throws(() => assertHonnmonoAdminRequest(path, "DELETE"));
+  assert.throws(() => assertHonnmonoAdminRequest("/sim/cards/123/activation", "POST"));
   assert.equal(isAllowedHonnmonoUpstream(new URL(upstream, "https://app-api.honnmono.top")), true);
   assert.equal(upstreamTimeoutFor(upstream), 60_000);
 });

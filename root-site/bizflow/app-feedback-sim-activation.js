@@ -8,6 +8,32 @@ const statusKeys = {
   failed: "simActivationFailed",
 };
 
+export function isSimActivationOpen(state) {
+  return openStates.has(state);
+}
+
+export function simActivationStatusKey(state) {
+  return statusKeys[state];
+}
+
+export function isUnconfirmedActivationError(error) {
+  if (error instanceof TypeError || error?.code === "networkError") return true;
+  const status = error?.status ?? 0;
+  return ["upstreamError", "responseError"].includes(error?.code) &&
+    (status < 400 || status === 408 || status >= 500);
+}
+
+export async function requestSimActivation(request, iccid, method, signal) {
+  const result = await request("/sim/cards/" + iccid + "/activation", {
+    method, signal, ...(method === "POST" ? { body: {} } : {}),
+  });
+  if (result?.card?.iccid !== iccid ||
+      ((method === "POST" || result.state !== null) && !Object.hasOwn(statusKeys, result.state))) {
+    throw new HonnmonoAdminError("responseError");
+  }
+  return result;
+}
+
 export function createSimActivationState() {
   return { panel: null, busy: false };
 }
@@ -22,25 +48,20 @@ export function createSimActivationController({
 }) {
   async function run(method) {
     const panel = state.panel;
-    if (!panel || state.busy || !isActive() || signal.aborted) return;
+    if (!panel || state.busy || !canOpen() || signal.aborted) return;
     state.busy = true;
     panel.error = null;
     rerender();
     try {
-      const result = await request("/sim/cards/" + panel.iccid + "/activation", {
-        method, signal, ...(method === "POST" ? { body: {} } : {}),
-      });
+      const result = await requestSimActivation(request, panel.iccid, method, signal);
       if (!isActive() || state.panel !== panel || signal.aborted) return;
-      if (result?.card?.iccid !== panel.iccid || (result.state !== null && !Object.hasOwn(statusKeys, result.state))) {
-        throw new HonnmonoAdminError("responseError");
-      }
       panel.stage = result.state ?? "confirm";
       panel.canRetry = result.canRetry === true;
       updateCard(result.card, result.lifecycle);
     } catch (error) {
       if (state.panel === panel && !signal.aborted) {
         panel.error = error;
-        if (method === "POST" && ["networkError", "upstreamError", "responseError"].includes(error?.code)) {
+        if (method === "POST" && isUnconfirmedActivationError(error)) {
           panel.stage = "unknown";
           panel.canRetry = false;
         }

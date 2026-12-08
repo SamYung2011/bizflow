@@ -1,6 +1,7 @@
 import { getSession, getSupabaseClient } from "../data/auth.js";
 
 const EDGE_FUNCTION = "honnmono-admin";
+const SIM_ACTIVATION_PATH = /^\/sim\/cards\/[0-9A-Za-z]{19,20}\/activation$/;
 const ALLOWED_REQUESTS = [
   { method: "GET", path: /^\/feedback(?:\?[^#]*)?$/ },
   { method: "GET", path: /^\/feedback\/[1-9]\d*$/ },
@@ -31,6 +32,8 @@ const ALLOWED_REQUESTS = [
   { method: "POST", path: /^\/sim\/cards\/import$/ },
   { method: "POST", path: /^\/sim\/cards\/sync$/ },
   { method: "DELETE", path: /^\/sim\/cards\/[0-9A-Za-z]{19,20}$/ },
+  { method: "GET", path: SIM_ACTIVATION_PATH },
+  { method: "POST", path: SIM_ACTIVATION_PATH },
   { method: "POST", path: /^\/sim\/refresh$/ },
   { method: "GET", path: /^\/sim\/accounts(?:\?accountId=[0-9]{1,32})?$/ },
   { method: "GET", path: /^\/sim\/accounts\/[0-9]{1,32}\/recharge$/ },
@@ -128,6 +131,11 @@ export async function callHonnmonoAdmin(
       "simRechargeProviderUnavailable",
       "simRechargeProviderPermission",
       "simRechargeNoOrder",
+      "sim_activation_card_missing",
+      "sim_activation_not_eligible",
+      "sim_activation_cooldown",
+      "sim_activation_rejected",
+      "onelink_activation_not_subscribed",
     ]);
     const error = new HonnmonoAdminError(
       allowedBackendCodes.has(backendCode) ? backendCode : "upstreamError",

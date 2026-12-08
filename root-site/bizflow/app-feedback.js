@@ -1716,6 +1716,14 @@ function onFeedbackClick(event) {
     activeSimController?.accounts.close();
     return;
   }
+  const bulkActivationControl = event.target.closest?.("[data-sim-bulk-activation-action]:not(:disabled)");
+  if (bulkActivationControl) {
+    const action = bulkActivationControl.getAttribute("data-sim-bulk-activation-action");
+    if (["open", "view", "confirm", "check", "close"].includes(action)) {
+      void activeSimController?.bulkActivation[action]();
+    }
+    return;
+  }
   const activationCard = event.target.closest?.("[data-sim-activation-open]:not(:disabled)");
   if (activationCard) {
     void activeSimController?.activation.open(activationCard.dataset.simActivationOpen);
@@ -2020,6 +2028,16 @@ function onFeedbackInput(event) {
 }
 
 function onFeedbackChange(event) {
+  if (event.target.matches("[data-sim-bulk-select-page]")) {
+    activeSimController?.bulkActivation.selectPage(event.target.checked);
+    return;
+  }
+  if (event.target.matches("[data-sim-bulk-select-card]")) {
+    activeSimController?.bulkActivation.toggle(
+      event.target.getAttribute("data-sim-bulk-select-card"), event.target.checked,
+    );
+    return;
+  }
   if (event.target.matches("[data-legacy-ota-file]")) {
     activeOtaController?.selectLegacyFile(
       event.target.getAttribute("data-legacy-ota-file"),

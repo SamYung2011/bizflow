@@ -7,8 +7,12 @@ import { createSimInventoryController, createSimInventoryState } from "./app-fee
 import { createSimAccountsController, createSimAccountsState } from "./app-feedback-sim-accounts.js";
 import { renderSimAccounts } from "./app-feedback-sim-accounts-view.js";
 import {
-  createSimActivationController, createSimActivationState, renderSimActivation, simActivationAction,
+  createSimActivationController, createSimActivationState, isSimActivationOpen, renderSimActivation, simActivationAction,
 } from "./app-feedback-sim-activation.js";
+import {
+  canSelectSimForActivation, createSimBulkActivationController, createSimBulkActivationState, renderSimBulkActivation,
+  simBulkActivationSelection,
+} from "./app-feedback-sim-activation-bulk.js";
 
 
 export const SIM_CARDS_PAGE_SIZE = 50;
@@ -116,6 +120,7 @@ export function createSimCardState(saved = {}) {
     inventory: createSimInventoryState(),
     accounts: createSimAccountsState(),
     activation: createSimActivationState(),
+    bulkActivation: createSimBulkActivationState(),
     lookup: null,
     lookupLoading: false,
     refetchLoading: false,
@@ -172,11 +177,11 @@ export function simManualRequestBody({ value, imei, remark }) {
   };
 }
 
-function canRefreshSimBatch({ cards, inventory, activation, lookupLoading, refetchLoading, manual, importer }) {
+function canRefreshSimBatch({ cards, inventory, activation, bulkActivation, lookupLoading, refetchLoading, manual, importer }) {
   return cards.loaded && cards.total > 0 && !cards.error && !cards.loading &&
     !cards.refreshingIccid && !cards.batch.running && !lookupLoading &&
     !refetchLoading && !manual.submitting && !importer.submitting &&
-    !inventory.syncing && !inventory.deleting && !inventory.pendingDelete && !activation.busy;
+    !inventory.syncing && !inventory.deleting && !inventory.pendingDelete && !activation.busy && !bulkActivation.busy;
 }
 
 export function createSimCardController({
@@ -195,7 +200,8 @@ export function createSimCardController({
   const isCurrentCards = (sequence) =>
     isActive() && sequence === simState.cardsSequence;
   const { cards } = simState;
-  const inventoryIsChanging = () => cards.batch.running || simState.inventory.deleting || simState.activation.busy;
+  const inventoryIsChanging = () => cards.batch.running || simState.inventory.deleting ||
+    simState.activation.busy || simState.bulkActivation.busy;
   const refreshSimCard = (iccid) => request("/sim/refresh", {
     method: "POST",
     signal: scope.signal,
@@ -290,6 +296,7 @@ export function createSimCardController({
       );
       if (isCurrentCards(sequence) && isSimTab()) {
         simState.cards.rows = Array.isArray(payload?.items) ? payload.items : [];
+        bulkActivation.pruneSelection();
         simState.cards.total = Number.isFinite(Number(payload?.total))
           ? Number(payload.total)
           : simState.cards.rows.length;
@@ -298,6 +305,7 @@ export function createSimCardController({
     } catch (error) {
       if (isCurrentCards(sequence)) {
         simState.cards.rows = [];
+        bulkActivation.clearSelection();
         simState.cards.total = 0;
         simState.cards.error = error;
         simState.cards.loaded = true;
@@ -317,6 +325,7 @@ export function createSimCardController({
       cards.batch.progress = null;
       cards.batch.error = null;
     }
+    if (query !== cards.query || cards.page !== 1) bulkActivation.clearSelection();
     cards.query = query;
     cards.page = 1;
     return loadCards();
@@ -327,6 +336,7 @@ export function createSimCardController({
     const page = Number(nextPage);
     if (!Number.isSafeInteger(page) || page < 1) return Promise.resolve();
     if (page === simState.cards.page) return Promise.resolve();
+    bulkActivation.clearSelection();
     simState.cards.page = page;
     return loadCards();
   }
@@ -528,18 +538,28 @@ export function createSimCardController({
     onPaid: refreshAccountCards,
   });
 
+  const canManageActivation = () => isActive() && isSimTab() && !inventoryIsChanging() &&
+    !simState.inventory.syncing && !simState.inventory.pendingDelete && !cards.refreshingIccid && !cards.loading;
+  function updateActivationCard(card, lifecycle) {
+    cards.rows = cards.rows.map((row) => row?.iccid === card.iccid ? card : row);
+    bulkActivation.pruneSelection();
+    if (lifecycle && simState.lookup?.query?.iccid === card.iccid) {
+      simState.lookup = { ...simState.lookup, status: lifecycle };
+    }
+  }
+
   const activation = createSimActivationController({
     state: simState.activation, request, signal: scope.signal, rerender, focus,
     isActive,
-    canOpen: () => isActive() && isSimTab() && !inventoryIsChanging() &&
-      !simState.inventory.syncing && !simState.inventory.pendingDelete && !cards.refreshingIccid && !cards.loading,
-    findCard: (iccid) => cards.rows.find((row) => row.iccid === iccid),
-    updateCard: (card, lifecycle) => {
-      cards.rows = cards.rows.map((row) => row.iccid === card.iccid ? card : row);
-      if (lifecycle && simState.lookup?.query?.iccid === card.iccid) {
-        simState.lookup = { ...simState.lookup, status: lifecycle };
-      }
-    },
+    canOpen: () => canManageActivation() && !simState.bulkActivation.panel,
+    findCard: (iccid) => cards.rows.find((row) => row?.iccid === iccid),
+    updateCard: updateActivationCard,
+  });
+  const bulkActivation = createSimBulkActivationController({
+    state: simState.bulkActivation, request, signal: scope.signal, rerender, focus, isActive,
+    canOpen: () => canManageActivation() && !simState.activation.panel,
+    getRows: () => cards.rows,
+    updateCard: updateActivationCard,
   });
 
   async function refreshAccountCards(accountId) {
@@ -566,6 +586,7 @@ export function createSimCardController({
     ...inventory,
     accounts,
     activation,
+    bulkActivation,
     setQueryInput,
     setCardsQueryInput,
     setManualField,
@@ -594,10 +615,15 @@ export function renderSimCards({
   const rawE = (value) => escapeHtml(value ?? "");
   const e = (value) => escapeHtml(value == null || value === "" ? "—" : value);
   const lookup = simState.lookup;
-  const { cards, inventory } = simState;
-  const inventoryBusy = cards.batch.running || inventory.deleting || simState.activation.busy;
+  const { cards, inventory, bulkActivation } = simState;
+  const inventoryBusy = cards.batch.running || inventory.deleting || simState.activation.busy || bulkActivation.busy;
   const busy = simState.lookupLoading || simState.refetchLoading || inventoryBusy;
   const listBusy = cards.loading || inventoryBusy;
+  const activationBlocked = listBusy || cards.refreshingIccid || inventory.syncing || inventory.pendingDelete;
+  const bulkBlocked = activationBlocked || simState.activation.panel;
+  const bulkSelectionBlocked = bulkBlocked || bulkActivation.panel;
+  const { selectable, selected } = simBulkActivationSelection(bulkActivation, cards.rows);
+  const hasBulkResults = bulkActivation.results.length || cards.rows.some((row) => isSimActivationOpen(row?.activationState));
 
   const detailRow = (labelKey, value, { mono = false } = {}) =>
     `<div class="app-feedback-device-detail${mono ? " app-feedback-device-detail--mono" : ""}"><dt>${rawE(t(labelKey))}</dt><dd>${e(value)}</dd></div>`;
@@ -811,6 +837,7 @@ export function renderSimCards({
     return `<div class="app-feedback-table-shell">
       <table class="app-feedback-table app-feedback-sim-table">
         <thead><tr>
+          <th scope="col"><input type="checkbox" data-sim-bulk-select-page aria-label="${rawE(t("simBulkActivationSelectPage"))}" title="${rawE(t("simBulkActivationSelectPage"))}"${selectable.length && selected.length === selectable.length ? " checked" : ""}${bulkSelectionBlocked || !selectable.length ? " disabled" : ""}></th>
           <th scope="col">${rawE(t("simDeviceImei"))}</th>
           <th scope="col">${rawE(t("simIccid"))}</th>
           <th scope="col">${rawE(t("simMsisdn"))}</th>
@@ -839,6 +866,7 @@ export function renderSimCards({
               const lookupValue = iccid || String(row?.msisdn ?? "");
               const activationAction = simActivationAction(row);
               return `<tr>
+                <td>${canSelectSimForActivation(row) ? `<input type="checkbox" data-sim-bulk-select-card="${rawE(iccid)}" aria-label="${rawE(t("simBulkActivationSelectCard", { number: row.msisdn || iccid }))}"${bulkActivation.selected.has(iccid) ? " checked" : ""}${bulkSelectionBlocked ? " disabled" : ""}>` : ""}</td>
                 <td>${e(row?.imei)}</td>
                 <td>${e(iccid)}</td>
                 <td>${e(row?.msisdn)}</td>
@@ -852,7 +880,7 @@ export function renderSimCards({
                 <td class="app-feedback-sim-row-actions">
                   <button type="button" class="app-feedback-button" data-sim-view="${rawE(lookupValue)}"${lookupValue && !inventoryBusy ? "" : " disabled"}>${rawE(t("simView"))}</button>
                   <button type="button" class="app-feedback-button" data-sim-refresh-card="${rawE(iccid)}"${iccid && !cards.refreshingIccid && !inventoryBusy ? "" : " disabled"}>${rawE(t(refreshing ? "simRefreshingCard" : "simRefreshCard"))}</button>
-                  ${iccid && activationAction ? `<button type="button" class="app-feedback-button" data-sim-activation-open="${rawE(iccid)}"${listBusy || cards.refreshingIccid || inventory.syncing || inventory.pendingDelete ? " disabled" : ""}>${rawE(t(activationAction))}</button>` : ""}
+                  ${iccid && activationAction ? `<button type="button" class="app-feedback-button" data-sim-activation-open="${rawE(iccid)}"${activationBlocked || bulkActivation.panel ? " disabled" : ""}>${rawE(t(activationAction))}</button>` : ""}
                   <button type="button" class="app-feedback-button" data-sim-delete="${rawE(iccid)}"${!iccid || inventoryBusy || inventory.syncing ? " disabled" : ""}>${rawE(t("simDelete"))}</button>
                 </td>
               </tr>`;
@@ -871,6 +899,8 @@ export function renderSimCards({
         <button type="submit" class="app-feedback-button app-feedback-button--primary"${listBusy ? " disabled" : ""}>${rawE(t("search"))}</button>
       </form>
       <span class="app-feedback-total">${rawE(t("simTotalCards", { count: cards.total }))}</span>
+      <button type="button" class="app-feedback-button" data-sim-bulk-activation-action="open"${bulkSelectionBlocked || !selected.length ? " disabled" : ""}>${rawE(selected.length ? t("simBulkActivationCount", { count: selected.length }) : t("simBulkActivate"))}</button>
+      ${hasBulkResults && !bulkActivation.panel ? `<button type="button" class="app-feedback-button" data-sim-bulk-activation-action="view"${bulkBlocked ? " disabled" : ""}>${rawE(t("simBulkActivationResults"))}</button>` : ""}
       <button type="button" class="app-feedback-button" data-sim-cards-refresh${listBusy ? " disabled" : ""}>${rawE(t(cards.loading ? "refreshing" : "refresh"))}</button>
       <button type="button" class="app-feedback-button" data-sim-batch-refresh title="${rawE(t("simBatchRefreshTitle"))}"${canRefreshSimBatch(simState) ? "" : " disabled"}>${rawE(t("simBatchRefresh"))}</button>
       <button type="button" class="app-feedback-button" data-sim-sync title="${rawE(t("simSyncScope"))}"${listBusy || busy || inventory.syncing || inventory.pendingDelete ? " disabled" : ""}>${rawE(t(inventory.syncing ? "simSyncing" : "simSync"))}</button>
@@ -879,6 +909,7 @@ export function renderSimCards({
     ${inventory.result ? `<p role="status">${rawE(t("simSyncResult", { ...inventory.result, state: t(inventory.result.done ? "simSyncDone" : "simSyncProgress") }))}</p>` : ""}
     ${inventory.syncError ? `<div class="app-feedback-alert">${rawE(t("simSyncError", { message: errorCopy(inventory.syncError) }))}</div>` : ""}
     ${renderSimActivation(simState.activation, { t, escapeHtml, errorCopy })}
+    ${renderSimBulkActivation(bulkActivation, { t, escapeHtml, errorCopy, blocked: bulkBlocked })}
     ${inventory.pendingDelete ? `<div class="app-feedback-alert" role="group" aria-label="${rawE(t("simDeleteSubmit"))}">
       <strong>${rawE(t("simDeleteConfirm", { iccid: inventory.pendingDelete }))}</strong>
       <p>${rawE(t("simDeleteHint"))}</p>

@@ -1,5 +1,10 @@
 export const simActivationCopy = {
   zh: {
+    simBulkActivate: "批量激活", simBulkActivationCount: "批量激活（{count}）",
+    simBulkActivationSelectPage: "全選此頁可激活的卡", simBulkActivationSelectCard: "勾選 {number}",
+    simBulkActivationConfirm: "確認激活 {count} 張流量卡？", simBulkActivationResults: "批量激活結果",
+    simBulkActivationProgress: "正在提交 {done} / {total} 張卡", simBulkActivationChecking: "正在查詢結果…",
+    simBulkActivationQueued: "待提交", simBulkActivationSkipped: "未提交",
     simActivate: "激活", simActivationTitle: "激活流量卡",
     simActivationCard: "卡號 {number}", simActivationConfirm: "確認激活", simActivationSubmitting: "正在提交…",
     simActivationPending: "移動處理中", simActivationUnknown: "激活結果未確認",
@@ -11,6 +16,11 @@ export const simActivationCopy = {
     onelink_activation_not_subscribed: "請在中國移動開通「狀態變更類」。",
   },
   en: {
+    simBulkActivate: "Batch activate", simBulkActivationCount: "Activate selected ({count})",
+    simBulkActivationSelectPage: "Select all eligible SIMs on this page", simBulkActivationSelectCard: "Select {number}",
+    simBulkActivationConfirm: "Activate {count} SIM cards?", simBulkActivationResults: "Batch activation results",
+    simBulkActivationProgress: "Submitting SIMs ({done}/{total})", simBulkActivationChecking: "Checking results…",
+    simBulkActivationQueued: "Queued", simBulkActivationSkipped: "Not submitted",
     simActivate: "Activate", simActivationTitle: "Activate SIM",
     simActivationCard: "SIM {number}", simActivationConfirm: "Confirm activation", simActivationSubmitting: "Submitting…",
     simActivationPending: "China Mobile is processing the request", simActivationUnknown: "Activation is unconfirmed",
@@ -22,6 +32,11 @@ export const simActivationCopy = {
     onelink_activation_not_subscribed: "Subscribe to Status Change in the China Mobile console.",
   },
   fr: {
+    simBulkActivate: "Activer par lot", simBulkActivationCount: "Activer la sélection ({count})",
+    simBulkActivationSelectPage: "Sélectionner les cartes SIM activables sur cette page", simBulkActivationSelectCard: "Sélectionner {number}",
+    simBulkActivationConfirm: "Activer {count} cartes SIM ?", simBulkActivationResults: "Résultats de l’activation par lot",
+    simBulkActivationProgress: "Envoi des demandes ({done}/{total})", simBulkActivationChecking: "Vérification des résultats…",
+    simBulkActivationQueued: "En attente d’envoi", simBulkActivationSkipped: "Non envoyée",
     simActivate: "Activer", simActivationTitle: "Activer la carte SIM",
     simActivationCard: "Carte SIM {number}", simActivationConfirm: "Confirmer l’activation", simActivationSubmitting: "Envoi en cours…",
     simActivationPending: "Demande en cours chez China Mobile", simActivationUnknown: "Activation non confirmée",
