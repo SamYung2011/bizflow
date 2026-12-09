@@ -114,6 +114,7 @@ const dict = {
     "orders.payment.saved": "訂單已標記為已付款，庫存已扣減",
     "orders.payment.savedStatus": "訂單已標記為已付款",
     "orders.payment.mappingRequired": "「{name}」未能對應庫存商品，請在商品庫存的 Item 映射核對後再試",
+    "orders.payment.productRequired": "「{name}」缺少庫存商品編號，請在訂單內重新選擇該商品並儲存，再標記為已付款",
     "orders.payment.deviceConflict": "訂單已付款，但部分 IMEI 已屬於其他顧客",
     "orders.payment.failed": "付款失敗，訂單仍為未付款，請重試",
     "orders.payment.inventoryConflict": "庫存剛被其他操作更改，付款未完成，請刷新後重試",
@@ -222,6 +223,7 @@ const dict = {
     "orders.payment.saved": "Order marked as paid and inventory deducted",
     "orders.payment.savedStatus": "Order marked as paid",
     "orders.payment.mappingRequired": "“{name}” could not be matched to a stock item. Check Item Mapping in Inventory, then try again.",
+    "orders.payment.productRequired": "“{name}” has no inventory product ID. Select the product again in this order and save before marking it as paid.",
     "orders.payment.deviceConflict": "Order paid, but some IMEIs belong to another customer",
     "orders.payment.failed": "Payment failed. The order remains unpaid. Try again.",
     "orders.payment.inventoryConflict": "Inventory changed in another operation. Payment was not completed; refresh and try again.",
@@ -330,6 +332,7 @@ const dict = {
     "orders.payment.saved": "Commande marquée payée et stock déduit",
     "orders.payment.savedStatus": "Commande marquée payée",
     "orders.payment.mappingRequired": "Impossible d’associer « {name} » à un produit en stock. Vérifiez le mappage dans l’inventaire, puis réessayez.",
+    "orders.payment.productRequired": "« {name} » n’a pas d’identifiant de produit en stock. Sélectionnez à nouveau le produit dans la commande, puis enregistrez avant de la marquer comme payée.",
     "orders.payment.deviceConflict": "Commande payée, mais certains IMEI appartiennent à un autre client",
     "orders.payment.failed": "Échec du paiement. La commande reste non payée. Réessayez.",
     "orders.payment.inventoryConflict": "Le stock a été modifié par une autre opération. Paiement non effectué ; actualisez et réessayez.",
@@ -834,6 +837,9 @@ function friendlyWriteError(error, fallbackKey) {
   const lang = currentHelpers?.lang ?? "zh";
   if (error?.code === "ORDER_PAYMENT_MAPPING_REQUIRED") {
     return pageT(lang, "orders.payment.mappingRequired").replace("{name}", () => error.itemName);
+  }
+  if (error?.code === "ORDER_PAYMENT_PRODUCT_REQUIRED") {
+    return pageT(lang, "orders.payment.productRequired").replace("{name}", () => error.itemName);
   }
   const message = String(error?.message || "");
   if (message.includes("at least one product")) return pageT(lang, "orders.validation.items");

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { instrumentModule } from './test-support/bounded-page-runtime.mjs';
+import { instrumentModule, pageBindings, pageScope } from './test-support/bounded-page-runtime.mjs';
 
 const copy = value => JSON.parse(JSON.stringify(value));
 const zeroImei = '111111111111111', selectedImei = '222222222222222';
@@ -56,6 +56,12 @@ function harness(items, {
     getSupabaseClient: async () => client, getSession: async () => ({ user: { id: 'staff' } }),
     getCurrentUser: async () => ({ bizflowMainAccess: true, employeeId: 'employee' }),
     allRows: async table => copy(tables[table]),
+    fetchAllTablePages: async ({ client: lookupClient, table, columns }) => {
+      assert.equal(lookupClient, client);
+      assert.equal(table, 'products');
+      assert.equal(columns, 'id,name,category');
+      return copy(tables.products.map(({ id, name, category }) => ({ id, name, category })));
+    },
     fetchAllTable: async (table, _order, _asc, _secondary, { refresh }) => {
       assert.equal(table, 'line_item_aliases');
       assert.equal(refresh, true);
@@ -147,6 +153,40 @@ await check('pay a Framer order with a verified alias and no stored product ID',
   assert.equal(tables.inventory_movements.length, 1);
 });
 
+await check('equivalent Pro aliases resolve once regardless of case or numeric representation', async () => {
+  const pro = { id: 'pro', name: 'GBT→CCS2 Adaptor Pro', category: '轉插' };
+  const { writes, tables } = harness([{ ...formItem, name: 'DC Adaptor Pro' }], {
+    invoice: formInvoice,
+    stock: [{ ...adaptorStock, product_id: pro.id }],
+    products: [pro],
+    aliases: [
+      { alias_name: 'DC Adaptor Pro', verified: true, products: [{ product_id: pro.id, qty: 1 }] },
+      { alias_name: 'DC Adaptor PRO', verified: true, products: [{ product_id: pro.id, qty: '1' }] }
+    ]
+  });
+  assert.equal((await writes.markLiveOrderPaid('order')).invoice.status, 'Paid');
+  assert.deepEqual(tables.inventory_movements.map(row => [row.product_id, row.delta]), [[pro.id, -1]]);
+  assert.deepEqual(tables.stock_deduction_audit.map(row => row.mapped_qty), [1]);
+  assert.equal(tables.inventory_stock[0].qty, 9);
+});
+
+await check('Framer aliases ignore internal spaces and hyphens for stock and commission', async () => {
+  const item = { ...formItem, name: 'DC- Adap tor' };
+  const { writes, tables } = harness([item], {
+    invoice: { ...formInvoice, date: '2026-12-09', salesperson_id: 'staff' },
+    products: [adaptor],
+    stock: [{ ...adaptorStock }],
+    aliases: [alias]
+  });
+  const result = await writes.markLiveOrderPaid('order');
+  assert.equal(result.invoice.status, 'Paid');
+  assert.equal(result.invoice.commission_amount, 600);
+  assert.deepEqual(result.invoice.items, [item]);
+  assert.deepEqual(tables.inventory_movements.map(row => [row.product_id, row.delta]), [[adaptor.id, -1]]);
+  const saved = await writes.updateLiveOrder('order', { items: [item], salespersonId: 'staff' });
+  assert.equal(saved.invoice.commission_amount, 600);
+});
+
 await check('use confirmed bundle quantities and retain explicit product IDs', async () => {
   const caseProduct = { id: 'case', name: 'Carrying case' };
   const stock = [
@@ -164,6 +204,9 @@ await check('use confirmed bundle quantities and retain explicit product IDs', a
       { alias_name: 'Bundle', verified: true, products: [
         { product_id: adaptor.id, qty: 2 }, { product_id: caseProduct.id, qty: 1 }
       ] },
+      { alias_name: 'BUN-DLE', verified: true, products: [
+        { product_id: caseProduct.id, qty: 1 }, { product_id: adaptor.id, qty: 2 }
+      ] },
       { alias_name: 'Final balance', verified: true, skip: true, products: [] }
     ]
   });
@@ -173,8 +216,8 @@ await check('use confirmed bundle quantities and retain explicit product IDs', a
   assert.deepEqual(tables.inventory_stock.map(row => row.qty), [8, 9]);
 });
 
-await check('an exact active product can resolve a Framer line without an alias', async () => {
-  const { writes, tables } = harness([{ ...formItem, name: adaptor.name }], {
+await check('a uniquely matching active product can resolve a spaced or hyphenated Framer line without an alias', async () => {
+  const { writes, tables } = harness([{ ...formItem, name: 'GBT→CCS2-Adap tor' }], {
     invoice: formInvoice, stock: [{ ...adaptorStock }],
     products: [adaptor, { ...adaptor, id: 'old-adaptor', category: '_archived' }]
   });
@@ -196,11 +239,15 @@ await check('a verified no-deduction alias records payment without an inventory 
 
 await check('missing, ambiguous or invalid Framer mappings fail before writing payment or inventory', async () => {
   const exact = { ...adaptor, name: formItem.name };
+  const secondProduct = { id: 'second-adaptor', name: 'Other adaptor' };
+  const alternate = { ...alias, alias_name: 'DC-ADAPTOR' };
   for (const [aliases, products] of [
     [[], []],
-    [[], [exact, { ...exact, id: 'duplicate' }]],
+    [[], [exact, { ...exact, id: 'duplicate', name: 'DC-Adaptor' }]],
     [[{ ...alias, verified: false }], [exact]],
-    [[alias, { ...alias, alias_name: 'dc adaptor' }], [adaptor]],
+    [[alias, { ...alternate, products: [{ product_id: adaptor.id, qty: 2 }] }], [adaptor]],
+    [[alias, { ...alternate, products: [{ product_id: secondProduct.id, qty: 1 }] }], [adaptor, secondProduct]],
+    [[alias, { ...alternate, skip: true, products: [] }], [adaptor]],
     [[alias], []],
     [[alias], [{ ...adaptor, category: '_archived' }]]
   ]) {
@@ -211,6 +258,44 @@ await check('missing, ambiguous or invalid Framer mappings fail before writing p
     assert.equal(tables.invoices[0].status, 'Unpaid');
     assert.equal(calls.filter(call => call.operation !== 'select').length, 0);
   }
+});
+
+await check('marking a non-Framer order paid names the line missing an inventory product ID', async () => {
+  const item = { ...formItem, name: '門市快充轉插' };
+  const { writes, tables, calls } = harness([item], { invoice: { total: item.price }, aliases: [alias] });
+  const detail = {
+    order: { id: 'order', status: 'in-progress', channel: 'Manual' },
+    detail: {
+      fees: {}, timeline: [], shippingStatus: 'unshipped', paymentTotal: item.price,
+      items: [{ id: 'manual-line', name: item.name, quantity: item.qty, price: item.price }]
+    }
+  };
+  const errors = [];
+  const page = instrumentModule(new URL('../root-site/bizflow/orders-detail.js', import.meta.url), {
+    ...pageBindings,
+    console: { error: (_message, error) => errors.push(error) },
+    getCurrentUser: async () => ({ bizflowMainAccess: true, hasPermission: () => true }),
+    getOrderDetailData: async () => copy(detail),
+    getOrderProductPickerData: async () => ({ productGroups: [] }),
+    getLiveOrderWriteOptions: async () => ({ invoice: tables.invoices[0], salespeople: [] }),
+    confirmInPage: async () => true,
+    markLiveOrderPaid: writes.markLiveOrderPaid
+  }, '({mountPage,onOrderDetailClick})');
+  const click = selector => ({ target: { closest: matching => matching === selector ? {} : null } });
+  const scope = pageScope();
+  const mounted = await page.mountPage({ scope, signal: scope.signal });
+  const helpers = { lang: 'zh', escapeHtml: value => String(value ?? ''), icon: () => '' };
+  await page.onOrderDetailClick(click('[data-order-edit-open]'));
+  assert.match(mounted.page.render(helpers), /data-order-mark-paid/);
+  await page.onOrderDetailClick(click('[data-order-mark-paid]'));
+  const rendered = mounted.page.render(helpers);
+  assert.match(rendered, /「門市快充轉插」缺少庫存商品編號/);
+  assert.match(rendered, /請在訂單內重新選擇該商品並儲存/);
+  assert.doesNotMatch(rendered, /data-print-open="receipt"/);
+  assert.equal(errors[0]?.code, 'ORDER_PAYMENT_PRODUCT_REQUIRED');
+  assert.equal(tables.invoices[0].status, 'Unpaid');
+  assert.equal(calls.filter(call => call.operation !== 'select').length, 0);
+  mounted.dispose();
 });
 
 await check('an inventory audit failure restores Framer payment and stock before retry', async () => {

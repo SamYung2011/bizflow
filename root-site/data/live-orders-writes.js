@@ -1,4 +1,5 @@
 import { fetchAllTable, getCurrentUser, getSession, getSupabaseClient } from "./auth.js";
+import { fetchAllTablePages } from "./fetch-all-pages.js";
 import { invalidateOrderQueriesAfterWrite } from "./live-orders-query.js";
 import { allRows, invalidateLiveTables } from "./live-snapshot-utils.js";
 
@@ -134,16 +135,23 @@ function commissionAmount(invoice, products, aliases) {
   // Keep alias precedence and cutoff aligned with src/lib/commission.js:10-44.
   if (!invoice.salesperson_id || !invoice.date || invoice.date < COMMISSION_CUTOFF) return 0;
   if (String(invoice.notes || "").includes("__BROADWAY__")) return 0;
+  const allowsFramerMapping = allowsFramerPaymentMapping(invoice);
   const productById = new Map(products.map((product) => [String(product.id), product]));
   const productByName = new Map(products.map((product) => [String(product.name || "").trim().toLowerCase(), product]));
   const aliasByName = new Map(aliases.map((alias) => [String(alias.alias_name || "").trim().toLowerCase(), alias]));
   return (Array.isArray(invoice.items) ? invoice.items : []).reduce((total, item) => {
     if (EXTRA_ITEM_NAMES.has(String(item?.name || "").trim())) return total;
     const qty = positiveNumber(item?.qty);
-    const alias = aliasByName.get(String(item?.name || "").trim().toLowerCase());
-    const resolved = alias
-      ? (alias.skip === true ? [] : (Array.isArray(alias.products) ? alias.products : []))
-      : [{ product_id: item?.product_id || productByName.get(String(item?.name || "").trim().toLowerCase())?.id, qty: 1 }];
+    const name = String(item?.name || "").trim().toLowerCase();
+    const alias = aliasByName.get(name);
+    const framerMapping = allowsFramerMapping && qty > 0 && !item?.product_id
+      ? framerStockQuantities(item.name, matchingFramerAliases(item.name, aliases), products)
+      : null;
+    const resolved = framerMapping
+      ? Array.from(framerMapping, ([product_id, qty]) => ({ product_id, qty }))
+      : alias
+        ? (alias.skip === true ? [] : (Array.isArray(alias.products) ? alias.products : []))
+        : [{ product_id: item?.product_id || productByName.get(name)?.id, qty: 1 }];
     return total + resolved.reduce((sum, mapping) => {
       const product = productById.get(String(mapping?.product_id || ""));
       const rate = COMMISSION_RULES[product?.category];
@@ -293,8 +301,17 @@ function isPayableProduct(item) {
   return !EXTRA_ITEM_NAMES.has(item.name) && positiveNumber(item.qty) > 0;
 }
 
+function allowsFramerPaymentMapping(invoice) {
+  return String(invoice.notes || "").includes("__FORMS_BUY__") && invoice.legacy_skip_deduct !== true;
+}
+
 function directPaymentTarget(item) {
-  if (!item.product_id) throw new Error("Order product selection is incomplete");
+  if (!item.product_id) {
+    throw Object.assign(new Error("Inventory product ID is missing for " + item.name), {
+      code: "ORDER_PAYMENT_PRODUCT_REQUIRED",
+      itemName: item.name
+    });
+  }
   return { item, productId: item.product_id, qty: item.qty };
 }
 
@@ -305,37 +322,66 @@ function orderPaymentMappingError(item) {
   });
 }
 
+function normalizeFramerProductName(value) {
+  // Use the same product name matching as the forms-buy webhook.
+  return String(value || "").toLowerCase().replace(/[\s-]+/g, "");
+}
+
+function matchingFramerAliases(name, aliases) {
+  const normalized = normalizeFramerProductName(name);
+  return aliases.filter((alias) => normalizeFramerProductName(alias.alias_name) === normalized);
+}
+
+function aliasStockQuantities(alias) {
+  const quantities = new Map();
+  if (alias.skip === true) return quantities;
+  if (!Array.isArray(alias.products) || !alias.products.length) return null;
+  for (const mapping of alias.products) {
+    if (!mapping?.product_id) return null;
+    const productId = String(mapping.product_id);
+    quantities.set(productId, (quantities.get(productId) ?? 0) + positiveNumber(mapping.qty, 1));
+  }
+  return quantities;
+}
+
+function framerStockQuantities(name, matches, products) {
+  if (!matches.length) {
+    const normalized = normalizeFramerProductName(name);
+    const candidates = products.filter((product) =>
+      product.category !== "_archived" && normalizeFramerProductName(product.name) === normalized);
+    return candidates.length === 1 ? new Map([[String(candidates[0].id), 1]]) : null;
+  }
+
+  const confirmed = matches.find((alias) => alias.verified === true);
+  if (!confirmed) return null;
+  const quantities = aliasStockQuantities(confirmed);
+  if (!quantities) return null;
+  for (const alias of matches) {
+    if (alias === confirmed) continue;
+    const other = aliasStockQuantities(alias);
+    if (!other || other.size !== quantities.size) return null;
+    for (const [productId, qty] of quantities) {
+      if (other.get(productId) !== qty) return null;
+    }
+  }
+  return quantities;
+}
+
 async function framerPaymentTargets(client, productItems, aliases) {
   const lines = productItems.map((item) => ({
     item,
-    matches: item.product_id ? [] : aliases.filter((alias) =>
-      String(alias.alias_name || "").trim().toLowerCase() === item.name.toLowerCase())
+    matches: item.product_id ? [] : matchingFramerAliases(item.name, aliases)
   }));
-  const unmatchedNames = [...new Set(lines
-    .filter(({ item, matches }) => !item.product_id && matches.length === 0)
-    .map(({ item }) => item.name))];
-  let exactProducts = [];
-  if (unmatchedNames.length) {
-    const result = await client.from("products").select("id,name,category").in("name", unmatchedNames);
-    throwIfError(result.error);
-    exactProducts = (result.data ?? []).filter((product) => product.category !== "_archived");
-  }
+  const needsProductNames = lines.some(({ item, matches }) => !item.product_id && !matches.length);
+  const products = needsProductNames
+    ? await fetchAllTablePages({ client, table: "products", columns: "id,name,category" })
+    : [];
 
   return lines.flatMap(({ item, matches }) => {
     if (item.product_id) return [directPaymentTarget(item)];
-    if (!matches.length) {
-      const candidates = exactProducts.filter((product) => product.name === item.name);
-      if (candidates.length !== 1) throw orderPaymentMappingError(item);
-      return [{ item, productId: candidates[0].id, qty: item.qty }];
-    }
-    const [alias] = matches;
-    if (matches.length !== 1 || alias.verified !== true) throw orderPaymentMappingError(item);
-    if (alias.skip === true) return [];
-    if (!Array.isArray(alias.products) || !alias.products.length) throw orderPaymentMappingError(item);
-    return alias.products.map((mapping) => {
-      if (!mapping?.product_id) throw orderPaymentMappingError(item);
-      return { item, productId: String(mapping.product_id), qty: item.qty * positiveNumber(mapping.qty, 1) };
-    });
+    const quantities = framerStockQuantities(item.name, matches, products);
+    if (!quantities) throw orderPaymentMappingError(item);
+    return Array.from(quantities, ([productId, qty]) => ({ item, productId, qty: item.qty * qty }));
   });
 }
 
@@ -489,9 +535,7 @@ async function payLiveOrderRecord(context, invoice, { deleteInvoiceOnFailure = f
     if (invoiceTotal(invoiceItems) <= 0 || Number(invoice.total) <= 0) {
       throw new Error("Order total must be greater than zero");
     }
-    const needsFramerMapping = !paymentPlan
-      && String(invoice.notes || "").includes("__FORMS_BUY__")
-      && invoice.legacy_skip_deduct !== true
+    const needsFramerMapping = !paymentPlan && allowsFramerPaymentMapping(invoice)
       && invoiceItems.some((item) => isPayableProduct(item) && !item.product_id);
     const framerAliases = needsFramerMapping
       ? await fetchAllTable("line_item_aliases", "created_at", true, "id", { refresh: true })
