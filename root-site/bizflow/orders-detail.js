@@ -109,9 +109,11 @@ const dict = {
     "orders.customer.imeiConflict": "顧客資料已保存，但 IMEI 已屬於其他顧客",
     "orders.customer.deviceFailed": "顧客資料已保存，但 IMEI 未能保存",
     "orders.payment.confirmTitle": "確認付款",
-    "orders.payment.confirm": "標記為已付款後會立即扣減庫存，確定繼續？",
+    "orders.payment.confirm": "標記為已付款後，需扣庫存的商品會立即扣減，確定繼續？",
     "orders.payment.confirmAction": "確認付款",
     "orders.payment.saved": "訂單已標記為已付款，庫存已扣減",
+    "orders.payment.savedStatus": "訂單已標記為已付款",
+    "orders.payment.mappingRequired": "「{name}」未能對應庫存商品，請在商品庫存的 Item 映射核對後再試",
     "orders.payment.deviceConflict": "訂單已付款，但部分 IMEI 已屬於其他顧客",
     "orders.payment.failed": "付款失敗，訂單仍為未付款，請重試",
     "orders.payment.inventoryConflict": "庫存剛被其他操作更改，付款未完成，請刷新後重試",
@@ -215,9 +217,11 @@ const dict = {
     "orders.customer.imeiConflict": "Customer details saved, but the IMEI belongs to another customer",
     "orders.customer.deviceFailed": "Customer details saved, but the IMEI could not be saved",
     "orders.payment.confirmTitle": "Confirm payment",
-    "orders.payment.confirm": "Marking this order as paid will deduct inventory immediately. Continue?",
+    "orders.payment.confirm": "Marking this order as paid immediately deducts any items that require stock deduction. Continue?",
     "orders.payment.confirmAction": "Confirm payment",
     "orders.payment.saved": "Order marked as paid and inventory deducted",
+    "orders.payment.savedStatus": "Order marked as paid",
+    "orders.payment.mappingRequired": "“{name}” could not be matched to a stock item. Check Item Mapping in Inventory, then try again.",
     "orders.payment.deviceConflict": "Order paid, but some IMEIs belong to another customer",
     "orders.payment.failed": "Payment failed. The order remains unpaid. Try again.",
     "orders.payment.inventoryConflict": "Inventory changed in another operation. Payment was not completed; refresh and try again.",
@@ -321,9 +325,11 @@ const dict = {
     "orders.customer.imeiConflict": "Client enregistré, mais l’IMEI appartient à un autre client",
     "orders.customer.deviceFailed": "Client enregistré, mais l’IMEI n’a pas pu être enregistré",
     "orders.payment.confirmTitle": "Confirmer le paiement",
-    "orders.payment.confirm": "Marquer cette commande comme payée déduira immédiatement le stock. Continuer ?",
+    "orders.payment.confirm": "Marquer cette commande comme payée déduit immédiatement du stock les articles concernés. Continuer ?",
     "orders.payment.confirmAction": "Confirmer le paiement",
     "orders.payment.saved": "Commande marquée payée et stock déduit",
+    "orders.payment.savedStatus": "Commande marquée payée",
+    "orders.payment.mappingRequired": "Impossible d’associer « {name} » à un produit en stock. Vérifiez le mappage dans l’inventaire, puis réessayez.",
     "orders.payment.deviceConflict": "Commande payée, mais certains IMEI appartiennent à un autre client",
     "orders.payment.failed": "Échec du paiement. La commande reste non payée. Réessayez.",
     "orders.payment.inventoryConflict": "Le stock a été modifié par une autre opération. Paiement non effectué ; actualisez et réessayez.",
@@ -826,6 +832,9 @@ function setNotice(message, type = "error") {
 
 function friendlyWriteError(error, fallbackKey) {
   const lang = currentHelpers?.lang ?? "zh";
+  if (error?.code === "ORDER_PAYMENT_MAPPING_REQUIRED") {
+    return pageT(lang, "orders.payment.mappingRequired").replace("{name}", () => error.itemName);
+  }
   const message = String(error?.message || "");
   if (message.includes("at least one product")) return pageT(lang, "orders.validation.items");
   if (message.includes("total must be greater")) return pageT(lang, "orders.validation.total");
@@ -1023,9 +1032,8 @@ async function markOrderPaid() {
     detailData.detail.paymentTotal = Number(result.invoice.total) || 0;
     writeOptions.invoice = result.invoice;
     if (result.deviceConflicts.length) console.warn("[orders-detail] payment IMEI conflicts", result.deviceConflicts);
-    const noticeKey = result.deviceConflicts.length
-      ? "orders.payment.deviceConflict"
-      : "orders.payment.saved";
+    let noticeKey = result.inventoryDeducted ? "orders.payment.saved" : "orders.payment.savedStatus";
+    if (result.deviceConflicts.length) noticeKey = "orders.payment.deviceConflict";
     setNotice(pageT(lang, noticeKey), "success");
   } catch (error) {
     if (!isCurrentOrderDetailMount(mountId, scope)) return;

@@ -7,13 +7,19 @@ let count = 0;
 async function check(label, run) { await run(); console.log(`ok ${++count} - ${label}`); }
 
 // Keep the actual update/payment/stock logic; replace only Supabase IO with local rows.
-function harness(items) {
+function harness(items, {
+  invoice = {},
+  products = [{ id: 'charger', name: 'Selected charger', warranty_months: 0 }],
+  stock = [{ id: 'stock', product_id: 'charger', warehouse_id: 'warehouse', qty: 10 }],
+  aliases = [],
+  failAuditOnce = false
+} = {}) {
   const tables = {
-    invoices: [{ id: 'order', status: 'Unpaid', total: 900, customer_id: 'customer', items }],
-    products: [{ id: 'charger', name: 'Selected charger', warranty_months: 0 }],
+    invoices: [{ id: 'order', status: 'Unpaid', total: 900, customer_id: 'customer', items, ...invoice }],
+    products,
     warehouses: [{ id: 'warehouse', sort_order: 0 }],
-    inventory_stock: [{ id: 'stock', product_id: 'charger', warehouse_id: 'warehouse', qty: 10 }],
-    inventory_movements: [], stock_deduction_audit: [], inventory: [], customer_devices: [], line_item_aliases: []
+    inventory_stock: stock,
+    inventory_movements: [], stock_deduction_audit: [], inventory: [], customer_devices: [], line_item_aliases: aliases
   };
   const calls = [], invalidated = [];
   const client = { from(table) {
@@ -22,8 +28,13 @@ function harness(items) {
     let operation = 'select', payload;
     const run = single => {
       calls.push({ table, operation, payload: copy(payload ?? null) });
+      if (failAuditOnce && table === 'stock_deduction_audit' && operation === 'insert') {
+        failAuditOnce = false;
+        return { data: null, error: new Error('Could not record the stock audit') };
+      }
       let rows = tables[table].filter(row => filters.every(matches => matches(row)));
       if (operation === 'update') rows.forEach(row => Object.assign(row, copy(payload)));
+      if (operation === 'delete') tables[table] = tables[table].filter(row => !rows.includes(row));
       if (operation === 'insert') {
         rows = copy(Array.isArray(payload) ? payload : [payload]);
         tables[table].push(...rows);
@@ -36,6 +47,7 @@ function harness(items) {
       in(key, values) { filters.push(row => values.includes(row[key])); return this; },
       update(value) { operation = 'update'; payload = value; return this; },
       insert(value) { operation = 'insert'; payload = value; return this; },
+      delete() { operation = 'delete'; return this; },
       async single() { return run(true); }, async maybeSingle() { return run(true); },
       then(resolve, reject) { return Promise.resolve().then(() => run(false)).then(resolve, reject); }
     };
@@ -44,6 +56,12 @@ function harness(items) {
     getSupabaseClient: async () => client, getSession: async () => ({ user: { id: 'staff' } }),
     getCurrentUser: async () => ({ bizflowMainAccess: true, employeeId: 'employee' }),
     allRows: async table => copy(tables[table]),
+    fetchAllTable: async (table, _order, _asc, _secondary, { refresh }) => {
+      assert.equal(table, 'line_item_aliases');
+      assert.equal(refresh, true);
+      calls.push({ table, operation: 'select', fresh: true });
+      return copy(tables[table]);
+    },
     invalidateLiveTables: async (...names) => invalidated.push(names),
     invalidateOrderQueriesAfterWrite: async () => invalidated.push(['order-queries'])
   }, '({updateLiveOrder, markLiveOrderPaid})');
@@ -100,5 +118,112 @@ await check('negative or missing quantities still fail before payment writes', a
     assert.equal(tables.invoices[0].status, 'Unpaid');
     assert.equal(calls.filter(call => call.operation !== 'select').length, 0);
   }
+});
+
+const formInvoice = { notes: '__FORMS_BUY__ Framer 表單意向', total: 3288 };
+const formItem = { name: 'DC Adaptor', qty: 1, price: 3288, warranty_months: 24 };
+const adaptor = { id: 'adaptor', name: 'GBT→CCS2 Adaptor', category: '轉插', warranty_months: 24 };
+const alias = { alias_name: 'DC Adaptor', verified: true, products: [{ product_id: adaptor.id, qty: 1 }] };
+const adaptorStock = { id: 'adaptor-stock', product_id: adaptor.id, warehouse_id: 'warehouse', qty: 10 };
+
+await check('pay a Framer order with a verified alias and no stored product ID', async () => {
+  const { writes, tables, calls } = harness([formItem], {
+    invoice: formInvoice, stock: [{ ...adaptorStock }],
+    products: [adaptor, { id: 'old-adaptor', name: 'DC Adaptor', category: '_archived' }],
+    aliases: [alias]
+  });
+  const result = await writes.markLiveOrderPaid('order');
+  assert.equal(result.invoice.status, 'Paid');
+  assert.equal(result.invoice.total, 3288);
+  assert.deepEqual(result.invoice.items, [formItem]);
+  assert.equal(result.inventoryDeducted, true);
+  assert.deepEqual(tables.inventory_movements.map(row => [row.product_id, row.delta]), [[adaptor.id, -1]]);
+  assert.deepEqual(tables.stock_deduction_audit.map(row => [row.item_name, row.mapped_product_id, row.mapped_qty]),
+    [['DC Adaptor', adaptor.id, 1]]);
+  assert.equal(tables.inventory_stock[0].qty, 9);
+  assert.ok(calls.some(call => call.table === 'line_item_aliases' && call.fresh));
+  assert.equal((await writes.markLiveOrderPaid('order')).alreadyPaid, true);
+  assert.equal(tables.inventory_stock[0].qty, 9);
+  assert.equal(tables.inventory_movements.length, 1);
+});
+
+await check('use confirmed bundle quantities and retain explicit product IDs', async () => {
+  const caseProduct = { id: 'case', name: 'Carrying case' };
+  const stock = [
+    { ...adaptorStock, qty: 12 },
+    { id: 'case-stock', product_id: caseProduct.id, warehouse_id: 'warehouse', qty: 12 }
+  ];
+  const { writes, tables } = harness([
+    { name: 'Bundle', qty: 2, price: 1644 },
+    { ...formItem, product_id: caseProduct.id, price: 0 },
+    { name: 'Final balance', qty: 1, price: 100 }
+  ], {
+    invoice: formInvoice, products: [adaptor, caseProduct], stock,
+    aliases: [
+      alias,
+      { alias_name: 'Bundle', verified: true, products: [
+        { product_id: adaptor.id, qty: 2 }, { product_id: caseProduct.id, qty: 1 }
+      ] },
+      { alias_name: 'Final balance', verified: true, skip: true, products: [] }
+    ]
+  });
+  assert.equal((await writes.markLiveOrderPaid('order')).inventoryDeducted, true);
+  assert.deepEqual(tables.inventory_movements.map(row => [row.product_id, row.delta]),
+    [[adaptor.id, -4], [caseProduct.id, -3]]);
+  assert.deepEqual(tables.inventory_stock.map(row => row.qty), [8, 9]);
+});
+
+await check('an exact active product can resolve a Framer line without an alias', async () => {
+  const { writes, tables } = harness([{ ...formItem, name: adaptor.name }], {
+    invoice: formInvoice, stock: [{ ...adaptorStock }],
+    products: [adaptor, { ...adaptor, id: 'old-adaptor', category: '_archived' }]
+  });
+  await writes.markLiveOrderPaid('order');
+  assert.deepEqual(tables.inventory_movements.map(row => [row.product_id, row.delta]), [[adaptor.id, -1]]);
+});
+
+await check('a verified no-deduction alias records payment without an inventory movement', async () => {
+  const { writes, tables } = harness([formItem], {
+    invoice: formInvoice,
+    aliases: [{ ...alias, skip: true, products: [] }]
+  });
+  const result = await writes.markLiveOrderPaid('order');
+  assert.equal(result.invoice.status, 'Paid');
+  assert.equal(result.inventoryDeducted, false);
+  assert.equal(tables.stock_deduction_audit.length, 0);
+  assert.equal(tables.inventory_movements.length, 0);
+});
+
+await check('missing, ambiguous or invalid Framer mappings fail before writing payment or inventory', async () => {
+  const exact = { ...adaptor, name: formItem.name };
+  for (const [aliases, products] of [
+    [[], []],
+    [[], [exact, { ...exact, id: 'duplicate' }]],
+    [[{ ...alias, verified: false }], [exact]],
+    [[alias, { ...alias, alias_name: 'dc adaptor' }], [adaptor]],
+    [[alias], []],
+    [[alias], [{ ...adaptor, category: '_archived' }]]
+  ]) {
+    const { writes, tables, calls } = harness([formItem], { invoice: formInvoice, aliases, products });
+    await assert.rejects(writes.markLiveOrderPaid('order'), {
+      code: 'ORDER_PAYMENT_MAPPING_REQUIRED', itemName: 'DC Adaptor'
+    });
+    assert.equal(tables.invoices[0].status, 'Unpaid');
+    assert.equal(calls.filter(call => call.operation !== 'select').length, 0);
+  }
+});
+
+await check('an inventory audit failure restores Framer payment and stock before retry', async () => {
+  const { writes, tables } = harness([formItem], {
+    invoice: formInvoice, stock: [{ ...adaptorStock }], products: [adaptor], aliases: [alias], failAuditOnce: true
+  });
+  await assert.rejects(writes.markLiveOrderPaid('order'), /Could not record the stock audit/);
+  assert.equal(tables.invoices[0].status, 'Unpaid');
+  assert.equal(tables.inventory_stock[0].qty, 10);
+  assert.equal(tables.inventory_movements.length, 0);
+  assert.equal(tables.stock_deduction_audit.length, 0);
+  assert.equal((await writes.markLiveOrderPaid('order')).invoice.status, 'Paid');
+  assert.equal(tables.inventory_stock[0].qty, 9);
+  assert.equal(tables.inventory_movements.length, 1);
 });
 console.log(`ORDER_ZERO_QUANTITY_PAYMENT=${count}/${count}`);

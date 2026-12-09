@@ -1,4 +1,4 @@
-import { getCurrentUser, getSession, getSupabaseClient } from "./auth.js";
+import { fetchAllTable, getCurrentUser, getSession, getSupabaseClient } from "./auth.js";
 import { invalidateOrderQueriesAfterWrite } from "./live-orders-query.js";
 import { allRows, invalidateLiveTables } from "./live-snapshot-utils.js";
 
@@ -289,13 +289,65 @@ function shippingPayload(shipping, canShip) {
   };
 }
 
-async function buildOrderPaymentPlan(client, invoiceItems) {
-  const productItems = invoiceItems.filter((item) => !EXTRA_ITEM_NAMES.has(item.name) && positiveNumber(item.qty) > 0);
-  if (!productItems.length) throw new Error("Order requires at least one product");
-  if (productItems.some((item) => !item.product_id)) {
-    throw new Error("Order product selection is incomplete");
+function isPayableProduct(item) {
+  return !EXTRA_ITEM_NAMES.has(item.name) && positiveNumber(item.qty) > 0;
+}
+
+function directPaymentTarget(item) {
+  if (!item.product_id) throw new Error("Order product selection is incomplete");
+  return { item, productId: item.product_id, qty: item.qty };
+}
+
+function orderPaymentMappingError(item) {
+  return Object.assign(new Error("No confirmed inventory mapping for " + item.name), {
+    code: "ORDER_PAYMENT_MAPPING_REQUIRED",
+    itemName: item.name
+  });
+}
+
+async function framerPaymentTargets(client, productItems, aliases) {
+  const lines = productItems.map((item) => ({
+    item,
+    matches: item.product_id ? [] : aliases.filter((alias) =>
+      String(alias.alias_name || "").trim().toLowerCase() === item.name.toLowerCase())
+  }));
+  const unmatchedNames = [...new Set(lines
+    .filter(({ item, matches }) => !item.product_id && matches.length === 0)
+    .map(({ item }) => item.name))];
+  let exactProducts = [];
+  if (unmatchedNames.length) {
+    const result = await client.from("products").select("id,name,category").in("name", unmatchedNames);
+    throwIfError(result.error);
+    exactProducts = (result.data ?? []).filter((product) => product.category !== "_archived");
   }
-  const productIds = [...new Set(productItems.map((item) => String(item.product_id)))];
+
+  return lines.flatMap(({ item, matches }) => {
+    if (item.product_id) return [directPaymentTarget(item)];
+    if (!matches.length) {
+      const candidates = exactProducts.filter((product) => product.name === item.name);
+      if (candidates.length !== 1) throw orderPaymentMappingError(item);
+      return [{ item, productId: candidates[0].id, qty: item.qty }];
+    }
+    const [alias] = matches;
+    if (matches.length !== 1 || alias.verified !== true) throw orderPaymentMappingError(item);
+    if (alias.skip === true) return [];
+    if (!Array.isArray(alias.products) || !alias.products.length) throw orderPaymentMappingError(item);
+    return alias.products.map((mapping) => {
+      if (!mapping?.product_id) throw orderPaymentMappingError(item);
+      return { item, productId: String(mapping.product_id), qty: item.qty * positiveNumber(mapping.qty, 1) };
+    });
+  });
+}
+
+async function buildOrderPaymentPlan(client, invoiceItems, framerAliases = null) {
+  const productItems = invoiceItems.filter(isPayableProduct);
+  if (!productItems.length) throw new Error("Order requires at least one product");
+  const targets = framerAliases
+    ? await framerPaymentTargets(client, productItems, framerAliases)
+    : productItems.map(directPaymentTarget);
+  if (!targets.length) return { products: [], deductions: [] };
+
+  const productIds = [...new Set(targets.map(({ productId }) => productId))];
   const [productsResult, warehousesResult] = await Promise.all([
     client.from("products").select("*").in("id", productIds),
     client.from("warehouses").select("*").order("sort_order", { ascending: true })
@@ -304,23 +356,26 @@ async function buildOrderPaymentPlan(client, invoiceItems) {
   throwIfError(warehousesResult.error);
   const products = productsResult.data ?? [];
   const productById = new Map(products.map((product) => [String(product.id), product]));
-  if (productById.size !== productIds.length) throw new Error("One or more selected products no longer exist");
   const defaultWarehouseId = warehousesResult.data?.[0]?.id ?? null;
   if (!defaultWarehouseId) throw new Error("Order inventory warehouse is unavailable");
 
   const deductionsByKey = new Map();
-  for (const item of productItems) {
-    const product = productById.get(String(item.product_id));
-    if (product?.is_virtual === true || product?.category === "_archived") continue;
+  for (const { item, productId, qty } of targets) {
+    const product = productById.get(productId);
+    if (!item.product_id && (!product || product.category === "_archived")) throw orderPaymentMappingError(item);
+    if (!product) throw new Error("One or more selected products no longer exist");
+    if (product.is_virtual === true || product.category === "_archived") continue;
     const warehouseId = item.warehouse_id || defaultWarehouseId;
-    item.warehouse_id = warehouseId;
-    if (item.warranty_months == null && product?.warranty_months != null) {
-      item.warranty_months = Number(product.warranty_months);
+    if (item.product_id) {
+      item.warehouse_id = warehouseId;
+      if (item.warranty_months == null && product.warranty_months != null) {
+        item.warranty_months = Number(product.warranty_months);
+      }
     }
     const key = `${product.id}|${warehouseId}`;
     const row = deductionsByKey.get(key) ?? { product, warehouseId, qty: 0, itemRows: [] };
-    row.qty += positiveNumber(item.qty);
-    row.itemRows.push({ name: item.name, qty: positiveNumber(item.qty) });
+    row.qty += qty;
+    row.itemRows.push({ name: item.name, qty });
     deductionsByKey.set(key, row);
   }
   return { products, deductions: [...deductionsByKey.values()] };
@@ -434,8 +489,15 @@ async function payLiveOrderRecord(context, invoice, { deleteInvoiceOnFailure = f
     if (invoiceTotal(invoiceItems) <= 0 || Number(invoice.total) <= 0) {
       throw new Error("Order total must be greater than zero");
     }
-    const { products, deductions } = paymentPlan ?? await buildOrderPaymentPlan(client, invoiceItems);
-    const aliases = await allRows("line_item_aliases", "created_at");
+    const needsFramerMapping = !paymentPlan
+      && String(invoice.notes || "").includes("__FORMS_BUY__")
+      && invoice.legacy_skip_deduct !== true
+      && invoiceItems.some((item) => isPayableProduct(item) && !item.product_id);
+    const framerAliases = needsFramerMapping
+      ? await fetchAllTable("line_item_aliases", "created_at", true, "id", { refresh: true })
+      : null;
+    const { products, deductions } = paymentPlan ?? await buildOrderPaymentPlan(client, invoiceItems, framerAliases);
+    const aliases = framerAliases ?? await allRows("line_item_aliases", "created_at");
     const commission = commissionAmount({ ...invoice, items: invoiceItems }, products, aliases);
     const claimResult = await client.from("invoices")
       .update({ status: "Paid", commission_amount: commission })
@@ -569,7 +631,12 @@ async function payLiveOrderRecord(context, invoice, { deleteInvoiceOnFailure = f
       "customer_devices"
     );
     await invalidateOrderQueriesAfterWrite(claimResult.data);
-    return { invoice: claimResult.data, deviceConflicts: imeiResult.conflicts, alreadyPaid: false };
+    return {
+      invoice: claimResult.data,
+      deviceConflicts: imeiResult.conflicts,
+      alreadyPaid: false,
+      inventoryDeducted: deductions.length > 0
+    };
   } catch (error) {
     const recoveryFailures = await restoreAfterPaidFailure(client, recovery);
     await invalidateOrderReads(
