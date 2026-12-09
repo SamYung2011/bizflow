@@ -99,6 +99,7 @@ const dict = {
     "orders.write.recoveryFailed": "訂單保存失敗，且自動還原未完成，請立即核對訂單與庫存",
     "orders.validation.customer": "請先選擇顧客",
     "orders.validation.items": "請至少新增一件商品",
+    "orders.validation.productRequired": "請從商品清單重新選擇「{name}」，再保存訂單",
     "orders.validation.total": "訂單總額必須大於 0",
     "orders.validation.customerName": "請輸入顧客姓名",
     "orders.validation.imei": "IMEI 必須為 15 位數字",
@@ -191,6 +192,7 @@ const dict = {
     "orders.write.recoveryFailed": "The order failed and automatic recovery was incomplete. Check the order and stock now.",
     "orders.validation.customer": "Select a customer first",
     "orders.validation.items": "Add at least one product",
+    "orders.validation.productRequired": "Select “{name}” again from the product list before saving the order.",
     "orders.validation.total": "The order total must be greater than 0",
     "orders.validation.customerName": "Enter a customer name",
     "orders.validation.imei": "IMEI must contain 15 digits",
@@ -283,6 +285,7 @@ const dict = {
     "orders.write.recoveryFailed": "Échec de la commande et restauration automatique incomplète. Vérifiez immédiatement la commande et le stock.",
     "orders.validation.customer": "Sélectionnez d’abord un client",
     "orders.validation.items": "Ajoutez au moins un produit",
+    "orders.validation.productRequired": "Sélectionnez à nouveau « {name} » dans la liste des produits avant d’enregistrer la commande.",
     "orders.validation.total": "Le total doit être supérieur à 0",
     "orders.validation.customerName": "Saisissez le nom du client",
     "orders.validation.imei": "L’IMEI doit contenir 15 chiffres",
@@ -770,15 +773,19 @@ function setNotice(message, type = "error") {
 
 function friendlyWriteError(error, fallbackKey) {
   const lang = currentHelpers?.lang ?? "zh";
+  const t = (key) => pageT(lang, key);
+  if (error?.code === "ORDER_PAYMENT_PRODUCT_REQUIRED") {
+    return t("orders.validation.productRequired").replace("{name}", () => error.itemName);
+  }
   const message = String(error?.message || "");
-  if (message.includes("Customer name is required")) return pageT(lang, "orders.validation.customerName");
-  if (message.includes("IMEI")) return pageT(lang, "orders.validation.imei");
-  if (message.includes("customer is required")) return pageT(lang, "orders.validation.customer");
-  if (message.includes("at least one product") || message.includes("product selection")) return pageT(lang, "orders.validation.items");
-  if (message.includes("total must be greater")) return pageT(lang, "orders.validation.total");
-  if (message.includes("tracking number") || message.includes("Invalid tracking")) return pageT(lang, "orders.validation.tracking");
-  if (message.includes("recovery was incomplete")) return pageT(lang, "orders.write.recoveryFailed");
-  return pageT(lang, fallbackKey);
+  if (message.includes("Customer name is required")) return t("orders.validation.customerName");
+  if (message.includes("IMEI")) return t("orders.validation.imei");
+  if (message.includes("customer is required")) return t("orders.validation.customer");
+  if (message.includes("at least one product")) return t("orders.validation.items");
+  if (message.includes("total must be greater")) return t("orders.validation.total");
+  if (message.includes("tracking number") || message.includes("Invalid tracking")) return t("orders.validation.tracking");
+  if (message.includes("recovery was incomplete")) return t("orders.write.recoveryFailed");
+  return t(fallbackKey);
 }
 
 function readNewCustomerFields() {

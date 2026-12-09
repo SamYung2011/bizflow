@@ -132,7 +132,6 @@ async function insertInvoiceWithRetry(client, buildPayload, maxAttempts = 8) {
 }
 
 function commissionAmount(invoice, products, aliases) {
-  // Keep alias precedence and cutoff aligned with src/lib/commission.js:10-44.
   if (!invoice.salesperson_id || !invoice.date || invoice.date < COMMISSION_CUTOFF) return 0;
   if (String(invoice.notes || "").includes("__BROADWAY__")) return 0;
   const allowsFramerMapping = allowsFramerPaymentMapping(invoice);
@@ -144,6 +143,7 @@ function commissionAmount(invoice, products, aliases) {
     const qty = positiveNumber(item?.qty);
     const name = String(item?.name || "").trim().toLowerCase();
     const alias = aliasByName.get(name);
+    // Framer items without a product ID use the same stock mapping as manual payment.
     const framerMapping = allowsFramerMapping && qty > 0 && !item?.product_id
       ? framerStockQuantities(item.name, matchingFramerAliases(item.name, aliases), products)
       : null;

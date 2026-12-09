@@ -38,8 +38,65 @@ await check('closing menu aborts request and clears debounce',async()=>{input('c
 await check('route disposal discards pending completion without leaking state',async()=>{await click('[data-customer-trigger]');input('dispose');const next=page.loadCustomerCandidates();scope.stop();mount.dispose();pending.at(-1).resolve({rows:[{id:'ignored'}]});await next;await tick();assert.equal(page.getData(),null);assert.equal(timers.size,0);});
 const optionCalls=[];
 const client={from(table){const operations=[];optionCalls.push({table,operations});const request=new Proxy({then(resolve,reject){return Promise.resolve({data:table==='employees'?[{id:'s',name:'',email:'fallback@example.test'}]:table==='warehouses'?[{id:'w'}]:{id:'invoice'},error:null}).then(resolve,reject);}},{get(obj,key){if(key==='then')return obj.then.bind(obj);return(...args)=>{operations.push([key,...args]);return request;};}});return request;}};
-const writes=instrumentModule(file('data/live-orders-writes.js'),{getSupabaseClient:async()=>client,getSession:async()=>({user:{id:'one'}}),getCurrentUser:async()=>({bizflowMainAccess:true})},'({getLiveOrderWriteOptions})');
+const writes=instrumentModule(file('data/live-orders-writes.js'),{getSupabaseClient:async()=>client,getSession:async()=>({user:{id:'one'}}),getCurrentUser:async()=>({bizflowMainAccess:true})},'({getLiveOrderWriteOptions,createLiveOrder})');
 await check('write options use narrow employee fields, bounded warehouse, no invoice for create',async()=>{const result=await writes.getLiveOrderWriteOptions();assert.equal(result.salespeople[0].name,'fallback@example.test');assert.deepEqual(optionCalls.map(c=>c.table),['employees','warehouses']);assert.ok(optionCalls[0].operations.some(o=>o[0]==='select'&&o[1]==='id,name,email'));assert.ok(optionCalls[0].operations.some(o=>o[0]==='eq'&&o[1]==='role'));assert.ok(optionCalls[1].operations.some(o=>o[0]==='limit'&&o[1]===1));});
 await check('edit options still fetch the exact fresh invoice in parallel',async()=>{optionCalls.length=0;const result=await writes.getLiveOrderWriteOptions('invoice');assert.equal(result.invoice.id,'invoice');assert.deepEqual(optionCalls.map(c=>c.table),['employees','warehouses','invoices']);assert.ok(optionCalls[2].operations.some(o=>o[0]==='eq'&&o[1]==='id'&&o[2]==='invoice'));});
 await check('existing max-number retry and inventory six-table boundary retained',()=>{const source=readFileSync(file('data/live-orders-writes.js'),'utf8');assert.ok(source.includes('.order("invoice_number", { ascending: false })'));assert.ok(source.includes('23505'));const picker=readFileSync(file('data/order-product-picker.js'),'utf8');assert.ok(picker.includes('getInventoryPageData'));assert.ok(!picker.includes('getCustomersPageData'));});
+
+await check('submitting an order names the product missing its inventory ID in all three languages', async () => {
+  const errors = [];
+  const orderCalls = [];
+  let submitOrder = writes.createLiveOrder;
+  const createPage = instrumentModule(file('bizflow/orders-create.js'), {
+    ...pageBindings,
+    console: { error: (_message, error) => errors.push(error) },
+    getCurrentUser: async () => ({ hasPermission: () => true, bizflowMainAccess: true }),
+    getOrderProductPickerData: async () => ({ productGroups: [] }),
+    getLiveOrderWriteOptions: async () => ({ salespeople: [], defaultWarehouseId: null }),
+    createLiveOrder: (values) => {
+      orderCalls.push(values.paymentStatus);
+      return submitOrder(values);
+    }
+  }, '({mountPage,onOrderCreateClick,getState:()=>state})');
+  const createScope = pageScope();
+  const mounted = await createPage.mountPage({
+    scope: createScope,
+    signal: createScope.signal,
+    navigation: { navigate: () => assert.fail('Invalid orders should stay on the create page') }
+  });
+  const draft = createPage.getState();
+  draft.selectedCustomerId = 'customer';
+  draft.lineItems = [
+    { id: 'valid', productId: 'charger', name: 'Selected charger', quantity: 1, price: 500 },
+    { id: 'incomplete', name: 'DC Adaptor', quantity: 1, price: 3288 }
+  ];
+  const submit = () => createPage.onOrderCreateClick({
+    target: { closest: (selector) => selector === '[data-order-submit]' ? {} : null }
+  });
+  const priorRequestCount = optionCalls.length;
+  for (const paymentStatus of ['paid', 'unpaid']) {
+    draft.paymentStatus = paymentStatus;
+    for (const [lang, expected] of [
+      ['zh', '請從商品清單重新選擇「DC Adaptor」，再保存訂單'],
+      ['en', 'Select “DC Adaptor” again from the product list before saving the order.'],
+      ['fr', 'Sélectionnez à nouveau « DC Adaptor » dans la liste des produits avant d’enregistrer la commande.']
+    ]) {
+      mounted.page.render({ ...helpers, lang });
+      await submit();
+      assert.equal(errors.at(-1)?.code, 'ORDER_PAYMENT_PRODUCT_REQUIRED');
+      assert.equal(errors.at(-1)?.itemName, 'DC Adaptor');
+      assert.match(mounted.page.render({ ...helpers, lang }), /role="alert"/);
+      assert.equal(draft.notice, expected);
+      assert.equal(draft.busy, false);
+    }
+  }
+  assert.deepEqual(orderCalls, ['Paid', 'Paid', 'Paid', 'Unpaid', 'Unpaid', 'Unpaid']);
+  assert.equal(optionCalls.length, priorRequestCount);
+
+  submitOrder = async () => { throw new Error('Order product selection is incomplete'); };
+  mounted.page.render(helpers);
+  await submit();
+  assert.equal(draft.notice, 'Could not save the order. Try again.');
+  mounted.dispose();
+});
 console.log(`ORDER_CREATE_BOUNDED=${passed}/${passed}`);
