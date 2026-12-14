@@ -1,4 +1,4 @@
-import { supportUpstreamPath, northboundUpstreamPath, insuranceUpstreamPath, promoUpstreamPath, knowledgeUpstreamPath, assistantUpstreamPath, isStaffUpstream } from "./support-proxy.mjs";
+import { supportUpstreamPath, northboundUpstreamPath, insuranceUpstreamPath, promoUpstreamPath, bannerUpstreamPath, knowledgeUpstreamPath, assistantUpstreamPath, isStaffUpstream } from "./support-proxy.mjs";
 
 // Per-route upstream budgets. The defaults are 10 s / 16 KB; three routes need
 // more room, and they are named here so index.ts and its tests read the same
@@ -78,6 +78,7 @@ export function isMainAccessRoute(subPath, method) {
     path.startsWith("/northbound/") ||
     path.startsWith("/insurance/") ||
     path.startsWith("/promo/") ||
+    path.startsWith("/banner/") ||
     path.startsWith("/knowledge/") ||
     (method === "GET" && (
       path === "/device/binding" ||
@@ -100,6 +101,7 @@ export function mapHonnmonoAdminPath(pathname, method) {
   if (normalized.startsWith("/support/")) return supportUpstreamPath(normalized, method);
   if (normalized.startsWith("/northbound/")) return northboundUpstreamPath(normalized, method);
   if (normalized.startsWith("/insurance/")) return insuranceUpstreamPath(normalized, method);
+  if (normalized.startsWith("/banner/")) return bannerUpstreamPath(normalized, method);
   if (normalized.startsWith("/promo/")) return promoUpstreamPath(normalized, method);
   if (normalized.startsWith("/knowledge/")) return knowledgeUpstreamPath(normalized, method);
   if (normalized.startsWith("/assistant/")) return assistantUpstreamPath(normalized, method);

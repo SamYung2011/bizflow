@@ -36,6 +36,16 @@ export function promoUpstreamPath(path, method) {
   return `/internal/admin${path}`;
 }
 
+export function bannerUpstreamPath(path, method) {
+  if (method === 'POST' && /^\/banner\/upload\/[A-Za-z0-9_-]{1,64}$/.test(path)) {
+    return '/internal/cloud-storage/upload/' + path.split('/').at(-1);
+  }
+  const allowed = (path === '/banner/items' && ['GET', 'POST'].includes(method)) ||
+    (method === 'PATCH' && /^\/banner\/items\/[1-9]\d*$/.test(path)) ||
+    (method === 'POST' && ['/banner/items/reorder', '/banner/upload', '/banner/images'].includes(path));
+  return allowed ? '/internal/admin' + path : '';
+}
+
 export function knowledgeUpstreamPath(path, method) {
   if (!['GET', 'POST', 'PATCH'].includes(method) || !safeSegments(path, '/knowledge/')) return '';
   return `/internal/admin${path}`;
@@ -54,7 +64,8 @@ export function isSupportUpstream(path) {
 
 export function isStaffUpstream(path) {
   return isSupportUpstream(path) || safeSegments(path, '/internal/admin/northbound/') ||
-    safeSegments(path, '/internal/admin/insurance/') || safeSegments(path, '/internal/admin/promo/') || safeSegments(path, '/internal/admin/knowledge/') || safeSegments(path, '/internal/admin/assistant/');
+    safeSegments(path, '/internal/admin/insurance/') || safeSegments(path, '/internal/admin/promo/') ||
+    safeSegments(path, '/internal/admin/banner/') || safeSegments(path, '/internal/admin/knowledge/') || safeSegments(path, '/internal/admin/assistant/');
 }
 
 async function readLimited(stream, limit) {
@@ -116,10 +127,11 @@ export async function forwardSupport(req, upstreamUrl, { token, operatorEmail, c
   let payload;
   try { payload = JSON.parse(new TextDecoder().decode(bytes)); }
   catch { return reply({ error: 'Invalid support response' }, 502); }
-  if ((upstreamUrl.pathname === '/internal/admin/support/upload' ||
+  const bannerSignature = upstreamUrl.pathname === '/internal/admin/banner/upload';
+  if ((bannerSignature || upstreamUrl.pathname === '/internal/admin/support/upload' ||
        /^\/internal\/admin\/northbound\/assist\/cases\/[1-9]\d*\/upload$/.test(upstreamUrl.pathname)) && upstream.ok) {
     for (const item of payload.result?.filelist || []) {
-      item.cfinfo.url = `/functions/v1/honnmono-admin/support/upload/${encodeURIComponent(item.cfid)}`;
+      item.cfinfo.url = `/functions/v1/honnmono-admin/${bannerSignature ? 'banner' : 'support'}/upload/${encodeURIComponent(item.cfid)}`;
     }
   }
   return reply(payload, upstream.status);

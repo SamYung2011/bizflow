@@ -502,3 +502,16 @@ test("knowledge SK1-SK8 mapping, staff access, unsupported methods and traversal
   for (const path of ["/knowledge/..%2Fsupport/cases", "/knowledge/%2e%2e/topics", "/knowledge/%5c/topics", "/knowledge/%broken"])
     assert.equal(mapHonnmonoAdminPath(path, "GET"), "");
 });
+
+test("banner staff routes map only their documented methods with promo permissions", () => {
+  for (const [path, method] of [["/items", "GET"], ["/items", "POST"], ["/items/32", "PATCH"],
+    ["/items/reorder", "POST"], ["/upload", "POST"], ["/images", "POST"]]) {
+    assert.equal(mapHonnmonoAdminPath("/banner" + path, method), "/internal/admin/banner" + path);
+    assert.equal(isMainAccessRoute("/banner" + path, method), isMainAccessRoute("/promo/offers", method));
+  }
+  assert.equal(mapHonnmonoAdminPath("/banner/upload/xy-11", "POST"), "/internal/cloud-storage/upload/xy-11");
+  for (const [path, method] of [["/items/32", "DELETE"], ["/upload/abc", "GET"], ["/items/reorder", "PATCH"],
+    ["/items/0", "PATCH"], ["/upload/a%2fb", "POST"], ["/unused", "GET"]]) {
+    assert.equal(mapHonnmonoAdminPath("/banner" + path, method), "");
+  }
+});

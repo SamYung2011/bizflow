@@ -4506,3 +4506,43 @@ Object.assign(DICT_FR, {
 
 Object.assign(DICT_EN, { "儲存中…": "Saving…" });
 Object.assign(DICT_FR, { "儲存中…": "Enregistrement…" });
+
+Object.assign(DICT_EN, {
+  "APP 橫幅": "App banners",
+  "載入橫幅…": "Loading banners…",
+  "新增橫幅": "New banner",
+  "編輯橫幅": "Edit banner",
+  "建議尺寸 1062 × 468 px": "Recommended size 1062 × 468 px",
+  "圖片網址": "Image URL",
+  "活動網址": "Campaign URL",
+  "開始時間（香港）": "Start time (Hong Kong)",
+  "結束時間（香港）": "End time (Hong Kong)",
+  "圖片不能超過 5 MB": "Image must be 5 MB or smaller",
+  "圖片上傳失敗，請重試": "Image upload failed. Try again.",
+  "結束時間不能早於開始時間": "End time must be on or after the start time",
+  "儲存失敗，請檢查欄位後重試": "Could not save. Check the fields and try again.",
+  "更新失敗，請重試": "Update failed. Try again.",
+  "暫無橫幅": "No banners yet",
+  "已排期": "Scheduled",
+  "已下架": "Offline"
+});
+
+Object.assign(DICT_FR, {
+  "APP 橫幅": "Bannières App",
+  "載入橫幅…": "Chargement des bannières…",
+  "新增橫幅": "Nouvelle bannière",
+  "編輯橫幅": "Modifier la bannière",
+  "建議尺寸 1062 × 468 px": "Dimensions conseillées 1062 × 468 px",
+  "圖片網址": "URL de l’image",
+  "活動網址": "URL de la campagne",
+  "開始時間（香港）": "Début (Hong Kong)",
+  "結束時間（香港）": "Fin (Hong Kong)",
+  "圖片不能超過 5 MB": "La taille de l’image est limitée à 5 Mo",
+  "圖片上傳失敗，請重試": "Échec du transfert de l’image. Réessayez.",
+  "結束時間不能早於開始時間": "La fin doit être postérieure ou égale au début",
+  "儲存失敗，請檢查欄位後重試": "Échec de l’enregistrement. Vérifiez les champs et réessayez.",
+  "更新失敗，請重試": "Échec de la mise à jour. Réessayez.",
+  "暫無橫幅": "Aucune bannière pour le moment",
+  "已排期": "Planifiée",
+  "已下架": "Hors ligne"
+});

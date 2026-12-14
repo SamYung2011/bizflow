@@ -50,7 +50,7 @@ export async function callHonnmonoAdmin(
   }
   if (!response.ok) {
     const detail = parsed && typeof parsed === "object"
-      ? ((subPath.startsWith('/northbound/') || subPath.startsWith('/insurance/') || subPath.startsWith('/promo/') || subPath.startsWith('/knowledge/') || subPath.startsWith('/assistant/')) ? insuranceErrorDetail(parsed)
+      ? ((subPath.startsWith('/northbound/') || subPath.startsWith('/insurance/') || subPath.startsWith('/promo/') || subPath.startsWith('/banner/') || subPath.startsWith('/knowledge/') || subPath.startsWith('/assistant/')) ? insuranceErrorDetail(parsed)
         : (parsed.error ?? parsed.detail ?? parsed.msg))
       : parsed;
     const error = new Error(`HTTP ${response.status}: ${detail ?? "Unknown error"}`);
@@ -64,11 +64,11 @@ export async function callHonnmonoAdmin(
 }
 
 
-export function formatFeedbackTime(value, lang = "zh") {
+export function formatFeedbackTime(value, lang = "zh", unit = "auto") {
   if (value == null || value === "") return "—";
   const numeric = Number(value);
   if (!Number.isFinite(numeric)) return String(value);
-  const millis = numeric < 1_000_000_000_000 ? numeric * 1000 : numeric;
+  const millis = unit === "auto" && numeric < 1_000_000_000_000 ? numeric * 1000 : numeric;
   const date = new Date(millis);
   if (Number.isNaN(date.getTime())) return String(value);
   const locale = lang === "fr" ? "fr-FR" : lang === "en" ? "en-GB" : "zh-HK";

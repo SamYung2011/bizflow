@@ -1,6 +1,6 @@
 const frames = {
   support: ["appSupport", "supportTab"], northbound: ["appNorthbound", "northboundTab"],
-  insurance: ["appInsurance", "insuranceTab"], offers: ["appOffers", "offersTab"],
+  insurance: ["appInsurance", "insuranceTab"], offers: ["appOffers", "offersTab"], banners: ["appBanners", "bannersTab"],
   knowledge: ["appKnowledge", "knowledgeTab"], prompts: ["appPrompts", "promptsTab"]
 };
 const observed = new WeakSet();

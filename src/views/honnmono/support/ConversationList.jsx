@@ -38,7 +38,7 @@ export default function ConversationList({ query, selectedId, onSelect, filters,
           {item.source === 'insurance' && <span className="support-category">{t('車保')}</span>}
           {item.source === 'promo' && <span className="support-category">{t('優惠')}</span>}</span>
           {!!item.staffNote?.text?.trim() && item.userNickname && <span className="support-original-name" title={item.userNickname}>{t('APP 暱稱：{name}', { name: item.userNickname })}</span>}
-          <span className="support-preview">{item.lastMessagePreview === '[attachment]' ? t('附件') : item.lastSenderRole === 'system' ? t(systemMessageKey(item.lastMessagePreview)) : readableSupportText(item.lastMessagePreview, t)}</span>
+          <span className="support-preview">{item.lastMessageType === 'voice' ? t('語音訊息') : item.lastMessagePreview === '[attachment]' ? t('附件') : item.lastSenderRole === 'system' ? t(systemMessageKey(item.lastMessagePreview)) : readableSupportText(item.lastMessagePreview, t)}</span>
           <span className="support-conversation-source">{t(item.source === 'ai_handoff' ? 'AI 轉人工' : '使用者發起')}
             {item.assigneeEmail && <span> · {t('已認領')}</span>}</span>
         </span>

@@ -8,7 +8,7 @@ export async function uploadSignedAttachment(file, sign, options = {}) {
   // Existing cloud-storage upload consumes raw bytes (not a multipart envelope).
   const apiBase = import.meta.env.VITE_SUPABASE_URL;
   const uploadUrl = new URL(signed.cfinfo.url, apiBase);
-  const isBridge = uploadUrl.origin === new URL(apiBase).origin && uploadUrl.pathname.startsWith('/functions/v1/honnmono-admin/support/upload/');
+  const isBridge = uploadUrl.origin === new URL(apiBase).origin && ['support', 'banner'].some(area => uploadUrl.pathname.startsWith(`/functions/v1/honnmono-admin/${area}/upload/`));
   const uploaded = await fetch(uploadUrl.href, {
     method: signed.cfinfo.method || 'POST', body: file,
     headers: { 'Content-Type': file.type || 'application/octet-stream',

@@ -1,0 +1,17 @@
+.banner-page {padding: 20px; color: #273640; background: white; min-width: 0;}
+.banner-page header {display: flex; align-items: center; justify-content: space-between; gap: 1rem;}
+.banner-page h1, .banner-page h2 {margin: .5rem 0;}
+.banner-page button {border: 1px solid #b4c0c5; border-radius: 5px; background: white; color: inherit; padding: .35rem .65rem; cursor: pointer;}
+.banner-page button:disabled {opacity: .45; cursor: default;}
+.banner-table {overflow: auto; margin-top: 1rem;}
+.banner-table table {width: 100%; border-collapse: collapse; font-size: .9rem;}
+.banner-table td, .banner-table th {padding: .6rem; border-bottom: 1px solid #dee4e6; text-align: left;}
+.banner-table img {display: block; width: 86px; max-height: 60px; object-fit: contain;}
+.banner-table a {overflow-wrap: anywhere;}
+.banner-page fieldset {border: 0; padding: 0; margin: 0; display: flex; gap: .4rem; flex-wrap: wrap;}
+.banner-form {margin: 1rem 0; padding: 1rem; border: 1px solid #ccd5d8; border-radius: 8px;}
+.banner-form fieldset {display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 1rem;}
+.banner-form label {display: grid; align-content: start; gap: .35rem;}
+.banner-form input {min-width: 0; padding: .4rem;}
+.banner-form small {color: #58676c;}
+.banner-page [role="alert"] {color: #982c23;}

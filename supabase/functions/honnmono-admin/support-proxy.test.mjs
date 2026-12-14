@@ -83,3 +83,24 @@ test('support profile and northbound assist retain the existing path and method 
   }
   assert.equal(northboundUpstreamPath('/northbound/assist/%2e%2e/secrets', 'POST'), '');
 });
+
+test('banner signature uses the banner bridge and forwards raw image bytes up to 20 MiB', async t => {
+  const bytes = new Uint8Array(1024 * 1024 + 97).fill(77);
+  const signed = { result: { filelist: [{ cfid: 'bn1', cfinfo: { url: '/internal/cloud-storage/upload/bn1' } }] } };
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    calls.push({ path: url.pathname, init });
+    return Response.json(url.pathname === '/internal/admin/banner/upload' ? signed : { code: 0 });
+  });
+  assert(isStaffUpstream('/internal/admin/banner/upload'));
+  const sig = await invoke('/internal/admin/banner/upload', { method: 'POST', body: JSON.stringify({filename: 'sample.png',size: bytes.length}) });
+  assert.equal((await sig.json()).result.filelist[0].cfinfo.url, '/functions/v1/honnmono-admin/banner/upload/bn1');
+  const push = await invoke('/internal/cloud-storage/upload/bn1', { method: 'POST', body: bytes, headers:{'Content-Type':'image/png'} });
+  assert.equal((await push.json()).code, 0);
+  assert.deepEqual(calls[1].init.body, bytes);
+  assert.equal(calls[1].init.headers['X-Operator-Email'], options.operatorEmail);
+  assert.equal(calls[1].init.headers['Content-Type'], 'image/png');
+  const excess = await invoke('/internal/cloud-storage/upload/bn1', { method:'POST', body:new Uint8Array(SUPPORT_UPLOAD_BYTES+1) });
+  assert.equal(excess.status, 413);
+  assert.equal(calls.length, 2);
+});

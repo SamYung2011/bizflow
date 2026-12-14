@@ -233,7 +233,7 @@ check('feedback label appears in list and header; case number stays visible for 
 
 // Render the real App.jsx embed branch through the employee query/hydration sequence.
 const appSource = await readFile('src/App.jsx', 'utf8');
-const embedStart = appSource.indexOf('  if (["appSupport", "appNorthbound", "appInsurance", "appOffers", "appKnowledge", "appPrompts"].includes(tab) && new URLSearchParams');
+const embedStart = appSource.indexOf('  if (["appSupport", "appNorthbound", "appInsurance", "appOffers", "appBanners", "appKnowledge", "appPrompts"].includes(tab) && new URLSearchParams');
 assert(embedStart !== -1);
 const embedBranch = appSource.slice(embedStart, appSource.indexOf('\n\n  return (', embedStart));
 const embedCode = await transform(`
