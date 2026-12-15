@@ -64,7 +64,7 @@ export async function callHonnmonoAdmin(
 }
 
 
-export function formatFeedbackTime(value, lang = "zh", unit = "auto") {
+export function formatFeedbackTime(value, lang = "zh", unit = "auto", precision = "second") {
   if (value == null || value === "") return "—";
   const numeric = Number(value);
   if (!Number.isFinite(numeric)) return String(value);
@@ -79,7 +79,7 @@ export function formatFeedbackTime(value, lang = "zh", unit = "auto") {
     day: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
-    second: "2-digit",
+    second: precision === "minute" ? undefined : "2-digit",
     hourCycle: "h23",
   }).format(date);
 }

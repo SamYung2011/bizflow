@@ -25,12 +25,28 @@ export function moveBanner(rows, index, step) {
 }
 
 export function hongKongInput(ms) {
-  if (ms == null) return '';
-  return new Date(ms + 8 * 3600000).toISOString().slice(0, 23);
+  if (!Number(ms)) return '';
+  return new Date(Number(ms) + 8 * 3600000).toISOString().slice(0, 16);
 }
 
-export function fromHongKongInput(value) {
-  return value ? Date.parse(value + '+08:00') : null;
+const minuteMs = 60_000;
+
+export function fromHongKongInput(value, fallback = null) {
+  return value ? Date.parse(value.slice(0, 16) + '+08:00') : fallback;
+}
+
+export function bannerTimes(row, start, end, now = Date.now()) {
+  // An undefined edit leaves the stored timestamp (including its seconds) untouched.
+  return {
+    startTime: row && start === undefined ? row.startTime : fromHongKongInput(start, Math.floor(now / minuteMs) * minuteMs),
+    endTime: row && end === undefined ? row.endTime : fromHongKongInput(end),
+  };
+}
+
+export function bannerEndMin({ startTime, endTime }) {
+  const nextMinute = Math.ceil(startTime / minuteMs) * minuteMs;
+  // An untouched end can already be valid within the start's partial minute.
+  return hongKongInput(endTime >= startTime && endTime < nextMinute ? startTime : nextMinute);
 }
 
 export async function uploadBanner(file, options) {

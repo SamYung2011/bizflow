@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useT } from '../../i18n.jsx';
 import { useAppEmbedVisible } from '../../lib/appEmbedVisibility.js';
 import { formatFeedbackTime } from '../../lib/honnmonoAdmin.js';
-import { bannerLimitMb, bannerStates, fromHongKongInput, hongKongInput, listBanners, moveBanner,
+import { bannerEndMin, bannerLimitMb, bannerStates, bannerTimes, hongKongInput, listBanners, moveBanner,
   reorderBanners, saveBanner, toggleBanner, uploadBanner } from '../../lib/bannerApi.js';
 import './banners.css';
 
@@ -12,8 +12,8 @@ function BannerEditor({ row, options, onSaved, onCancel }) {
   const [name, setName] = useState(row?.name ?? '');
   const [imageUrl, setImage] = useState(row?.imageUrl ?? '');
   const [webLink, setLink] = useState(row?.webLink ?? '');
-  const [start, setStart] = useState(hongKongInput(row?.startTime));
-  const [end, setEnd] = useState(hongKongInput(row?.endTime));
+  const [start, setStart] = useState();
+  const [end, setEnd] = useState();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   async function upload(file) {
@@ -27,9 +27,12 @@ function BannerEditor({ row, options, onSaved, onCancel }) {
   }
   async function submit(event) {
     event.preventDefault();
+    const times = bannerTimes(row, start, end);
+    const endInput = event.currentTarget.elements.endTime;
+    endInput.min = bannerEndMin(times);
+    if (!endInput.reportValidity()) return;
     const body = { name: name.trim(), imageUrl: imageUrl.trim(), webLink: webLink.trim(),
-      startTime: fromHongKongInput(start), endTime: fromHongKongInput(end) };
-    if (start && end && body.startTime > body.endTime) { setError('結束時間不能早於開始時間'); return; }
+      ...times };
     setBusy(true); setError('');
     try {
       const patch = row ? Object.fromEntries(Object.entries(body).filter(([key, value]) => row[key] !== value)) : body;
@@ -47,8 +50,9 @@ function BannerEditor({ row, options, onSaved, onCancel }) {
       }}/><small>{t('建議尺寸 1062 × 468 px')}</small></label>
       <label>{t('圖片網址')}<input type="url" required pattern="https://.+" value={imageUrl} onChange={e => setImage(e.target.value)}/></label>
       <label>{t('活動網址')}<input type="url" pattern="https?://.+" maxLength={255} value={webLink} onChange={e => setLink(e.target.value)}/></label>
-      <label>{t('開始時間（香港）')}<input type="datetime-local" step="any" value={start} onChange={e => setStart(e.target.value)}/></label>
-      <label>{t('結束時間（香港）')}<input type="datetime-local" step="any" value={end} onChange={e => setEnd(e.target.value)}/></label>
+      <label>{t('開始時間（香港）')}<input type="datetime-local" step="60" value={start ?? hongKongInput(row?.startTime)} onChange={e => setStart(e.target.value)}/></label>
+      <label>{t('結束時間（香港）')}<input type="datetime-local" name="endTime" step="60"
+        min={bannerEndMin(bannerTimes(row, start, end))} value={end ?? hongKongInput(row?.endTime)} onChange={e => setEnd(e.target.value)}/></label>
       <div><button type="submit">{t(busy ? '處理中…' : '儲存')}</button> <button type="button" onClick={onCancel}>{t('取消')}</button></div>
     </fieldset>
     {error && <p role="alert">{t(error)}</p>}
@@ -84,7 +88,7 @@ function Workspace({ session }) {
       </tr></thead><tbody>{rows.map((row, i) => <tr key={row.id}>
         <td><img src={row.imageUrl} alt={row.name}/></td><th scope="row">{row.name}</th>
         <td>{row.webLink ? <a href={row.webLink} target="_blank" rel="noreferrer">{row.webLink}</a> : '—'}</td>
-        <td>{formatFeedbackTime(row.startTime, lang, 'ms')}</td><td>{formatFeedbackTime(row.endTime, lang, 'ms')}</td><td>{t(bannerStates[row.state])}</td>
+        <td>{formatFeedbackTime(row.startTime, lang, 'ms', 'minute')}</td><td>{formatFeedbackTime(row.endTime || null, lang, 'ms', 'minute')}</td><td>{t(bannerStates[row.state])}</td>
         <td><fieldset disabled={saving || editor !== null} aria-label={row.name}>
           <button disabled={i === 0} onClick={() => change(() => reorderBanners(moveBanner(rows,i,-1),options))}>{t('上移')}</button>
           <button disabled={i === rows.length-1} onClick={() => change(() => reorderBanners(moveBanner(rows,i,1),options))}>{t('下移')}</button>

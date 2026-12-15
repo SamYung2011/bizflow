@@ -49,14 +49,44 @@ test('create, edit, publish, unpublish and reorder send exact bodies', async t =
     ['/banner/items/reorder','POST',{ids:[9,6,3]}]]);
 });
 
-test('Hong Kong time preserves milliseconds and optional bounds across midnight', () => {
-  const ms = Date.UTC(2026,11,14,16,3,12,125);
-  assert.equal(api.hongKongInput(ms),'2026-12-15T00:03:12.125');
-  assert.equal(api.fromHongKongInput(api.hongKongInput(ms)),ms);
-  assert.equal(api.fromHongKongInput('2026-12-15T00:03'),Date.UTC(2026,11,14,16,3));
-  assert.equal(api.hongKongInput(null),'');
-  assert.equal(api.fromHongKongInput(''),null);
-  assert.match(formatFeedbackTime(Date.UTC(1998,0,1), 'en', 'ms'), /1998/);
+const minute = Date.UTC(2026, 11, 14, 16, 3); // 00:03 on December 15 in Hong Kong
+const existing = { startTime: minute + 12_125, endTime: minute + 57_320 };
+
+test('empty start uses the current minute at save time and empty end never expires', () => {
+  assert.deepEqual(api.bannerTimes(null, undefined, '', minute + 59_999),
+    { startTime: minute, endTime: null });
+  assert.deepEqual(api.bannerTimes(existing, '', '', minute + 60_001),
+    { startTime: minute + 60_000, endTime: null });
+});
+
+test('picked minutes are saved at zero seconds in Hong Kong across midnight', () => {
+  assert.deepEqual(api.bannerTimes(null, '2026-12-14T23:59', '2026-12-15T00:03'),
+    { startTime: minute - 240_000, endTime: minute });
+});
+
+test('untouched timestamps retain their exact values independently on edit', () => {
+  assert.deepEqual(api.bannerTimes(existing), existing);
+  assert.deepEqual(api.bannerTimes(existing, '2026-12-15T00:03'),
+    { startTime: minute, endTime: existing.endTime });
+  assert.deepEqual(api.bannerTimes(existing, undefined, '2026-12-15T00:04'),
+    { startTime: existing.startTime, endTime: minute + 60_000 });
+  assert.equal(api.bannerTimes({ ...existing, endTime: 0 }).endTime, 0);
+});
+
+test('both the editor and localized list show only HK hours and minutes', () => {
+  assert.equal(api.hongKongInput(existing.startTime), '2026-12-15T00:03');
+  assert.equal(api.hongKongInput(0), '');
+  assert.equal(api.hongKongInput(null), '');
+  for (const lang of ['zh', 'en', 'fr']) {
+    const listed = formatFeedbackTime(existing.startTime, lang, 'ms', 'minute');
+    assert.match(listed, /00:03(?!:)/);
+  }
+});
+
+test('the end minimum preserves a valid old interval but blocks an earlier selected minute', () => {
+  assert.equal(api.bannerEndMin(existing), '2026-12-15T00:03');
+  assert.equal(api.bannerEndMin(api.bannerTimes(existing, undefined, '2026-12-15T00:03')), '2026-12-15T00:04');
+  assert.equal(api.bannerEndMin(api.bannerTimes(null, '', '', minute + 43_000)), '2026-12-15T00:03');
 });
 
 test('sign, upload raw bytes through authenticated edge, then publish the same cfid', async t => {
