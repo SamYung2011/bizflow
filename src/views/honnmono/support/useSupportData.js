@@ -3,6 +3,7 @@ import { listSupportStaff } from '../../../lib/supportStaff.js';
 import { useAppEmbedVisible } from '../../../lib/appEmbedVisibility.js';
 import { useEffect, useRef, useState } from 'react';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { deliverReply } from '../../../lib/supportDelivery.js';
 import * as api from '../../../lib/supportApi.js';
 import { mergeMessages, SUPPORT_PAGE_SIZE } from '../../../lib/supportConfig.js';
 
@@ -16,7 +17,7 @@ export async function cacheCustomerNote(client, operatorEmail, userId, staffNote
     conversations: current.conversations.map(update) }));
   client.setQueriesData({ queryKey: [...prefix, 'detail'] }, update);
   client.setQueriesData({ queryKey: [...prefix, 'list'] }, current => current && ({ ...current,
-    pages: current.pages.map(page => page.map(update)) }));
+    pages: current.pages.map(page => ({ ...page, items: page.items.map(update) })) }));
   client.setQueriesData({ queryKey: [...prefix, 'customer-history', userId] }, current => current?.map(update));
 }
 
@@ -32,11 +33,16 @@ export function useSupportStaff(options, embedded) {
 export function useSupportList(options, filters) {
   const visible = useAppEmbedVisible();
   const params = { status: filters.state === 'closed' ? 'closed' : 'open',
-    filter: filters.state === 'waiting' ? 'waiting_staff' : undefined, q: filters.search, size: SUPPORT_PAGE_SIZE };
+    filter: filters.state === 'waiting' ? 'waiting_staff' : filters.state === 'active' && filters.category ? 'active_staff' : undefined,
+    category: filters.category || undefined, q: filters.search, size: SUPPORT_PAGE_SIZE };
   return useInfiniteQuery({
     queryKey: ['support', options.operatorEmail, 'list', params], initialPageParam: 1,
-    queryFn: ({ pageParam, signal }) => api.listConversations({ ...params, page: pageParam }, { ...options, signal }),
-    getNextPageParam: (last, pages) => last.length === SUPPORT_PAGE_SIZE ? pages.length + 1 : undefined,
+    queryFn: ({ pageParam, signal }) => api.listConversationPage({ ...params, page: pageParam }, { ...options, signal }),
+    select: data => ({ ...data, pages: data.pages.map(page => page.items), total: data.pages[0]?.total }),
+    getNextPageParam: (last, pages) => {
+      const hasMore = last.total == null ? last.items.length === SUPPORT_PAGE_SIZE : pages.length * SUPPORT_PAGE_SIZE < last.total;
+      return hasMore ? pages.length + 1 : undefined;
+    },
     enabled: visible, refetchInterval: 10000, staleTime: 0, gcTime: 0,
   });
 }
@@ -84,26 +90,6 @@ export function useSupportThread(id, options) {
   const confirmed = thread.data || [];
   const visibleOutbox = outbox.filter(item => item.conversationId === id
     && !confirmed.some(message => message.clientMsgId === item.clientMsgId));
-  async function transmit(entry) {
-    setOutbox(current => current.map(item => item.clientMsgId === entry.clientMsgId ? { ...item, state: 'sending' } : item));
-    try {
-      // Retain completed uploads on the draft so a retry reuses their cfids.
-      for (let index = entry.attachments.length; index < entry.files.length; index++) {
-        entry.attachments.push(await api.uploadAttachment(entry.conversationId, entry.files[index], {
-          ...options, limits: detail.data?.limits,
-        }));
-      }
-      const saved = await api.sendMessage(entry.conversationId, {
-        clientMsgId: entry.clientMsgId, msgType: entry.msgType, content: entry.content, attachments: entry.attachments,
-      }, options);
-      client.setQueryData([...prefix, 'messages', entry.conversationId], current => mergeMessages(current, [saved]));
-      setOutbox(current => current.filter(item => item.clientMsgId !== entry.clientMsgId));
-      entry.previewUrls.forEach(url => { URL.revokeObjectURL(url); draftUrls.current.delete(url); });
-      client.invalidateQueries({ queryKey: prefix });
-    } catch (error) {
-      setOutbox(current => current.map(item => item.clientMsgId === entry.clientMsgId ? { ...entry, state: 'failed', error } : item));
-    }
-  }
   function send({ content, files }) {
     const groups = [];
     const images = files.filter(file => file.type.startsWith('image/'));
@@ -117,7 +103,17 @@ export function useSupportThread(id, options) {
         senderRole: 'staff', senderName: options.operatorEmail, createdAt: Date.now(), state: 'sending',
         previewUrls: group.files.map(file => { const url = URL.createObjectURL(file); draftUrls.current.add(url); return url; }) };
       setOutbox(current => [...current, entry]);
-      void transmit(entry);
+      void deliverReply(entry, {
+        upload: file => api.uploadAttachment(id, file, { ...options, limits: detail.data?.limits }),
+        post: body => api.sendMessage(id, body, options),
+        changed: snapshot => setOutbox(current => current.map(item => item.clientMsgId === entry.clientMsgId ? snapshot : item)),
+        sent(saved) {
+          client.setQueryData(messageKey, current => mergeMessages(current, [saved]));
+          setOutbox(current => current.filter(item => item.clientMsgId !== entry.clientMsgId));
+          entry.previewUrls.forEach(url => { URL.revokeObjectURL(url); draftUrls.current.delete(url); });
+          client.invalidateQueries({ queryKey: prefix });
+        },
+      });
     });
   }
   async function loadOlder(beforeId = confirmed[0]?.id) {
@@ -136,6 +132,6 @@ export function useSupportThread(id, options) {
     client.setQueryData(detailKey, saved);
     await client.invalidateQueries({ queryKey: prefix });
   }
-  return { detail, thread, messages: mergeMessages(confirmed, visibleOutbox), send, retry: transmit,
+  return { detail, thread, messages: mergeMessages(confirmed, visibleOutbox), send,
     hasOlder, olderBusy, olderError, loadOlder, change, unreadId: unread.current.get(id) };
 }

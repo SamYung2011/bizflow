@@ -61,7 +61,7 @@ export default function MessageThread({ data, conversation, employees, options }
           {index === 0 && handoff && <div className="support-ai-divider">{t('AI 對話記錄')}</div>}
           {firstUnread === message.id && <div className="support-unread-divider">{t('以下為未讀')}</div>}
           <div className={handoff && message.id < handoff ? 'support-ai-history' : ''}>
-            <MessageBubble message={message} employees={employees} options={options} onRetry={data.retry} onImage={index => setImage(imageKey(message, index))} />
+            <MessageBubble message={message} employees={employees} options={options} onImage={index => setImage(imageKey(message, index))} />
           </div>
         </React.Fragment>)}
         {data.thread.isError && <div className="support-error" role="alert">{t('載入失敗，請重試')} <button onClick={() => data.thread.refetch()}>{t('重試')}</button></div>}

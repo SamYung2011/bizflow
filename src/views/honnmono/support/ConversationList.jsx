@@ -9,9 +9,10 @@ import { customerDisplayName, formatTime } from './format.js';
 
 export default function ConversationList({ query, selectedId, onSelect, filters, setFilters, options, onProfile }) {
   const { t, lang } = useT();
-  const rows = (query.data?.pages.flat() || []).filter(item =>
-    (filters.state !== 'active' || conversationState(item) === 'active')
-    && (!filters.category || item.category === filters.category));
+  const loaded = query.data?.pages.flat() || [];
+  const rows = filters.state === 'active' && !filters.category
+    ? loaded.filter(item => conversationState(item) === 'active') : loaded;
+  const count = query.data?.total ?? rows.length;
   return <aside className="support-list" aria-label={t('客服會話')}>
     <div className="support-list-heading"><div className="support-brand-icon"><SupportIcon name="chat" size={23} /></div>
       <div><h1>{t('APP 客服')}</h1><span>{t('Honnmono 使用者服務')}</span></div>
@@ -26,7 +27,7 @@ export default function ConversationList({ query, selectedId, onSelect, filters,
     <div className="support-list-filter"><select value={filters.category} aria-label={t('按類型篩選')}
       onChange={event => setFilters(current => ({ ...current, category: event.target.value }))}>
       <option value="">{t('全部類型')}</option>{SUPPORT_CATEGORIES.map(category => <option key={category} value={category}>{t(category)}</option>)}
-    </select><span>{t('{count} 條會話', { count: rows.length })}</span></div>
+    </select><span>{t('{count} 條會話', { count })}</span></div>
     <div className="support-list-scroll">
       {query.isPending ? <SupportSkeleton list /> : rows.map(item => <button type="button" className={`support-conversation ${selectedId === item.id ? 'is-selected' : ''}`}
         key={item.id} onClick={() => onSelect(item.id)} aria-current={selectedId === item.id ? 'true' : undefined}>

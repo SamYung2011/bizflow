@@ -5,21 +5,24 @@ import { SUPPORT_LIMITS } from './supportConfig.js';
 export const SUPPORT_MOCK = import.meta.env.VITE_SUPPORT_MOCK === '1';
 const mock = SUPPORT_MOCK ? import('./supportMock.js') : null;
 
-async function request(name, path, options, args, body) {
+async function request(name, path, options, args, body, unpack = result => result) {
   if (mock) return (await mock)[name](...args, options);
   const payload = await callHonnmonoAdmin(`/support${path}`, {
     ...options, ...(body === undefined ? {} : { method: 'POST', body }),
   });
   if (payload?.code !== undefined) {
     if (payload.code !== 0) throw new Error(payload.des || `Support ${payload.code}`);
-    return payload.result;
+    return unpack(payload.result, payload);
   }
-  return payload;
+  return unpack(payload);
 }
 
 const query = params => new URLSearchParams(Object.entries(params).filter(([, value]) => value !== '' && value != null)).toString();
-export const listConversations = (params = {}, options = {}) =>
-  request('listConversations', `/conversations?${query(params)}`, options, [params]);
+export const listConversationPage = (params = {}, options = {}) =>
+  request('listConversationPage', `/conversations?${query(params)}`, options, [params], undefined,
+    (items, payload) => ({ items, total: payload?.total }));
+export const listConversations = async (params = {}, options = {}) =>
+  (await listConversationPage(params, options)).items;
 export const getConversation = (id, options = {}) =>
   request('getConversation', `/conversations/${id}`, options, [id]);
 export const listMessages = (id, params = {}, options = {}) =>

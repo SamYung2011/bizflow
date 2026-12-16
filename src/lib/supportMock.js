@@ -107,14 +107,18 @@ export function configureMock(options) {
     }
   }
 }
-export async function listConversations({ status = 'all', filter, userId, page = 1, size = 30, q = '' } = {}) {
+export async function listConversationPage({ category, status = 'all', filter, userId, page = 1, size = 30, q = '' } = {}) {
   await wait();
-  return clone(conversations.filter(item => (status === 'all' || item.status === status)
+  const matches = conversations.filter(item => (status === 'all' || item.status === status)
     && (!userId || item.userId === Number(userId))
+    && (!category || item.category === category)
+    && (filter !== 'active_staff' || conversationState(item) === 'active')
     && (filter !== 'waiting_staff' || conversationState(item) === 'waiting')
     && `${item.userNickname} ${item.userPhone} ${item.userEmail} ${customerNotes.get(item.userId)?.text || ""}`.toLowerCase().includes(q.toLowerCase()))
-    .sort((a, b) => b.lastMessageAt - a.lastMessageAt).slice((page - 1) * size, page * size).map(withCustomerNote));
+    .sort((a, b) => b.lastMessageAt - a.lastMessageAt || b.id - a.id);
+  return { items: clone(matches.slice((page - 1) * size, page * size).map(withCustomerNote)), total: category ? matches.length : undefined };
 }
+export async function listConversations(params) { return (await listConversationPage(params)).items; }
 const withCustomerNote = row => ({ ...row, staffNote: customerNotes.get(row.userId) || emptyNote() });
 export async function getConversation(id) {
   await wait(); return { ...clone(withCustomerNote(conversations.find(item => item.id === id))), limits: SUPPORT_LIMITS };

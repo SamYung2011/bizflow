@@ -6,6 +6,7 @@ import ConversationList from './support/ConversationList.jsx';
 import ConversationHeader from './support/ConversationHeader.jsx';
 import MessageThread from './support/MessageThread.jsx';
 import CustomerDrawer from './support/CustomerDrawer.jsx';
+import { useConversationDraft } from './support/useConversationDraft.js';
 import Composer from './support/Composer.jsx';
 import SupportIcon from './support/SupportIcon.jsx';
 import SupportSkeleton from './support/SupportSkeleton.jsx';
@@ -20,6 +21,7 @@ function Workspace({ session, employees, embedded }) {
   const directory = useSupportStaff(options, embedded);
   const staff = embedded ? directory.data || employees : employees;
   const list = useSupportList(options, filters);
+  const draft = useConversationDraft(selectedId);
   const data = useSupportThread(selectedId, options);
   const conversation = data.detail.data;
   return <div className={`support-workspace ${selectedId ? 'has-conversation' : ''}`}>
@@ -32,7 +34,7 @@ function Workspace({ session, employees, embedded }) {
         {t('載入失敗，請重試')} <button onClick={() => data.detail.refetch()}>{t('重試')}</button><button onClick={() => setSelectedId(null)}>{t('返回會話列表')}</button>
       </div> : <>
         <ConversationHeader key={selectedId} conversation={conversation} employees={staff} onProfile={() => setProfileUserId(conversation.userId)} onChange={data.change} onBack={() => setSelectedId(null)} />
-        <Composer key={`composer-${selectedId}`} closed={conversation.status === 'closed'} limits={conversation.limits || SUPPORT_LIMITS} onSend={data.send}>
+        <Composer draft={draft} key={`composer-${selectedId}`} closed={conversation.status === 'closed'} limits={conversation.limits || SUPPORT_LIMITS} onSend={data.send}>
           <MessageThread conversation={conversation} data={data} employees={staff} options={options} />
         </Composer>
       </>}

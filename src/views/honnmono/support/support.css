@@ -97,7 +97,8 @@
 .support-unread-divider::before, .support-unread-divider::after { content: ''; height: 1px; background: #e1e7f3; flex: 1; }
 .support-image-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; width: 312px; max-width: 100%; margin-top: 3px; }
 .support-image-grid:has(> :only-child) { grid-template-columns: 1fr; }
-.support-attachment.image button { display: block; width: 100%; padding: 0; border: 0; background: #e5eaf3; border-radius: 5px; overflow: hidden; }
+.support-attachment.image button { position: relative; display: block; width: 100%; padding: 0; border: 0; background: #e5eaf3; border-radius: 5px; overflow: hidden; }
+.support-upload-error { position: absolute; inset: auto 0 0; padding: 4px; color: #fff; background: #862e3b; font-size: 12px; }
 .support-attachment.image img, .support-media-placeholder { width: 100%; aspect-ratio: 1.45; object-fit: cover; display: block; border-radius: 5px; }
 .support-file { display: flex; align-items: center; gap: 10px; border: 0; padding: 3px 0; text-align: left; background: none; color: inherit; width: 100%; }
 .support-file strong { display: block; font-size: 12px; font-weight: 550; word-break: break-word; }
