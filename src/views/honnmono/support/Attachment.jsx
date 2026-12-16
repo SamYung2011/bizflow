@@ -36,16 +36,13 @@ export default function Attachment({ attachment, type, options, onImage }) {
     setBusy(true); setError(false);
     try {
       const fullUrl = await fileUrl(attachment, options);
-      if (type === 'image') onImage({ url: fullUrl, name: attachment.name });
-      else {
-        const anchor = document.createElement('a'); anchor.href = fullUrl; anchor.download = attachment.name;
-        anchor.click(); setTimeout(() => URL.revokeObjectURL(fullUrl), 60000);
-      }
+      const anchor = document.createElement('a'); anchor.href = fullUrl; anchor.download = attachment.name;
+      anchor.click(); setTimeout(() => URL.revokeObjectURL(fullUrl), 60000);
     } catch { setError(true); }
     finally { setBusy(false); }
   }
   return <div ref={ref} className={`support-attachment ${type}`}>
-    {type === 'image' && <button onClick={open} disabled={busy} aria-label={t('開啟圖片：{name}', { name: attachment.name })}>
+    {type === 'image' && <button onClick={onImage} aria-label={t('開啟圖片：{name}', { name: attachment.name })}>
       {url ? <img src={url} alt={attachment.name} loading="lazy" onError={() => setError(true)} /> : <span className="support-media-placeholder" />}</button>}
     {type === 'voice' && <><span className="support-voice-title">{t('語音訊息')} · {t('{seconds} 秒', { seconds: attachment.duration })}</span>
       <audio controls preload="none" src={url || undefined} aria-label={t('播放語音')} onError={() => setError(true)} /></>}

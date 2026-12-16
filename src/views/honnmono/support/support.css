@@ -98,7 +98,7 @@
 .support-image-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; width: 312px; max-width: 100%; margin-top: 3px; }
 .support-image-grid:has(> :only-child) { grid-template-columns: 1fr; }
 .support-attachment.image button { display: block; width: 100%; padding: 0; border: 0; background: #e5eaf3; border-radius: 5px; overflow: hidden; }
-.support-attachment.image img, .support-local-image, .support-media-placeholder { width: 100%; aspect-ratio: 1.45; object-fit: cover; display: block; border-radius: 5px; }
+.support-attachment.image img, .support-media-placeholder { width: 100%; aspect-ratio: 1.45; object-fit: cover; display: block; border-radius: 5px; }
 .support-file { display: flex; align-items: center; gap: 10px; border: 0; padding: 3px 0; text-align: left; background: none; color: inherit; width: 100%; }
 .support-file strong { display: block; font-size: 12px; font-weight: 550; word-break: break-word; }
 .support-file small { display: block; font-size: 10px; color: #9aa5b9; margin-top: 3px; }
@@ -109,6 +109,7 @@
 .support-order { display: flex; gap: 10px; align-items: center; color: #6d83b8; text-decoration: none; }
 .support-order small { display: block; color: #929fb6; font-size: 10px; }
 .support-order strong { display: block; font-size: 12px; font-weight: 500; margin-top: 3px; }
+.support-reply-area { display: flex; flex-direction: column; min-height: 0; flex: 1; }
 .support-composer { margin: 0 26px 20px; padding-top: 8px; }
 .support-compose-row { display: flex; align-items: flex-end; gap: 10px; padding: 10px 12px; background: #fff; border: 1px solid #e5eaf2; border-radius: 12px; box-shadow: 0 3px 12px #25304704; }
 .support-compose-row:focus-within { border-color: #bac9f2; }
@@ -139,8 +140,6 @@
 .support-skeleton i { display: block; border-radius: 8px; height: 28px; background: linear-gradient(90deg, #e9edf4 25%, #f4f6fa 50%, #e9edf4 75%); background-size: 200% 100%; animation: support-shimmer 1.6s infinite; }
 .support-skeleton i + i { width: 70%; margin-top: 8px; height: 13px; }.support-skeleton .support-skeleton-avatar { width: 42px; height: 42px; border-radius: 50%; flex-shrink: 0; }
 .support-spinner { display: inline-block; width: 10px; height: 10px; border: 1px solid #ffffff66; border-top-color: white; border-radius: 50%; animation: support-spin .8s linear infinite; }
-.support-lightbox { position: fixed; inset: 0; z-index: 10000; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 15px; background: #111d31df; color: #fff; }
-.support-lightbox img { max-width: 90vw; max-height: 82dvh; object-fit: contain; }.support-lightbox > button { position: absolute; top: 20px; right: 25px; color: white; }.support-lightbox > span { font-size: 12px; }
 .support-back { display: none; }
 @keyframes support-shimmer { to { background-position: -200% 0; } } @keyframes support-spin { to { transform: rotate(360deg); } }
 @container (max-width: 1100px) {

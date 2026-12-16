@@ -4,6 +4,7 @@ import { dayKey, formatDate } from './format.js';
 import MessageBubble from './MessageBubble.jsx';
 import SupportSkeleton from './SupportSkeleton.jsx';
 import SupportIcon from './SupportIcon.jsx';
+import SupportImageGallery, { imageKey } from './SupportImageGallery.jsx';
 
 export default function MessageThread({ data, conversation, employees, options }) {
   const { t, lang } = useT();
@@ -38,17 +39,12 @@ export default function MessageThread({ data, conversation, employees, options }
     const observer = new ResizeObserver(() => { if (nearBottom.current) bottom(); });
     observer.observe(content.current); return () => observer.disconnect();
   }, [data.thread.isPending]);
-  useEffect(() => {
-    if (!image) return;
-    const handleKey = event => { if (event.key === 'Escape') setImage(null); };
-    document.addEventListener('keydown', handleKey);
-    return () => { document.removeEventListener('keydown', handleKey); URL.revokeObjectURL(image.url); };
-  }, [image]);
-  async function older() {
+  async function older(beforeId = messages[0]?.id) {
     const element = viewport.current;
     restore.current = { height: element.scrollHeight, top: element.scrollTop, firstId: messages[0]?.id };
-    const count = await data.loadOlder();
-    if (!count) restore.current = null;
+    const page = await data.loadOlder(beforeId);
+    if (!page.length) restore.current = null;
+    return page;
   }
   return <div className="support-thread-shell">
     <div className="support-thread" ref={viewport} tabIndex={0} aria-label={t('訊息記錄')}
@@ -58,23 +54,20 @@ export default function MessageThread({ data, conversation, employees, options }
         if (nearBottom.current) setNewCount(0);
       }}>
       {data.thread.isPending ? <SupportSkeleton /> : <div className="support-thread-content" ref={content}>
-        {data.hasOlder && <button className="support-load-more" disabled={data.olderBusy} onClick={older}>{t(data.olderBusy ? '載入中…' : '載入較早訊息')}</button>}
+        {data.hasOlder && <button className="support-load-more" disabled={data.olderBusy} onClick={() => older()}>{t(data.olderBusy ? '載入中…' : '載入較早訊息')}</button>}
         {data.olderError && <div className="support-error" role="alert">{t('載入失敗，請重試')}</div>}
         {messages.map((message, index) => <React.Fragment key={message.clientMsgId || message.id}>
           {(index === 0 || dayKey(message.createdAt) !== dayKey(messages[index - 1].createdAt)) && <div className="support-date"><span>{formatDate(message.createdAt, lang)}</span></div>}
           {index === 0 && handoff && <div className="support-ai-divider">{t('AI 對話記錄')}</div>}
           {firstUnread === message.id && <div className="support-unread-divider">{t('以下為未讀')}</div>}
           <div className={handoff && message.id < handoff ? 'support-ai-history' : ''}>
-            <MessageBubble message={message} employees={employees} options={options} onRetry={data.retry} onImage={setImage} />
+            <MessageBubble message={message} employees={employees} options={options} onRetry={data.retry} onImage={index => setImage(imageKey(message, index))} />
           </div>
         </React.Fragment>)}
         {data.thread.isError && <div className="support-error" role="alert">{t('載入失敗，請重試')} <button onClick={() => data.thread.refetch()}>{t('重試')}</button></div>}
       </div>}
     </div>
     {newCount > 0 && <button className="support-new-messages" onClick={bottom}><SupportIcon name="arrow" size={16} />{t('{count} 條新訊息', { count: newCount })}</button>}
-    {image && <div className="support-lightbox" role="dialog" aria-modal="true" aria-label={t('圖片預覽')} onClick={() => setImage(null)}>
-      <button className="support-icon-button" autoFocus onClick={() => setImage(null)} aria-label={t('關閉預覽')}><SupportIcon name="close" /></button>
-      <img src={image.url} alt={image.name} onClick={event => event.stopPropagation()} /><span>{image.name}</span>
-    </div>}
+    {image && <SupportImageGallery messages={messages} selected={image} select={setImage} options={options} hasOlder={data.hasOlder} loadOlder={older} />}
   </div>;
 }

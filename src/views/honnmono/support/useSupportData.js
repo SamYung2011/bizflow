@@ -120,15 +120,15 @@ export function useSupportThread(id, options) {
       void transmit(entry);
     });
   }
-  async function loadOlder() {
-    if (olderBusy || !hasOlder) return;
+  async function loadOlder(beforeId = confirmed[0]?.id) {
+    if (olderBusy || !hasOlder) return [];
     setOlderBusy(true); setOlderError(null);
     try {
-      const older = await api.listMessages(id, { beforeId: confirmed[0]?.id, limit: SUPPORT_PAGE_SIZE }, options);
+      const older = await api.listMessages(id, { beforeId, limit: SUPPORT_PAGE_SIZE }, options);
       client.setQueryData(messageKey, current => mergeMessages(older, current));
       if (activeId.current === id) setHasOlder(older.length === SUPPORT_PAGE_SIZE);
-      return older.length;
-    } catch (error) { if (activeId.current === id) setOlderError(error); }
+      return older;
+    } catch (error) { if (activeId.current === id) setOlderError(error); return []; }
     finally { if (activeId.current === id) setOlderBusy(false); }
   }
   async function change(body) {

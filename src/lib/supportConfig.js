@@ -1,5 +1,7 @@
 // Central defaults until the support service publishes its configuration.
 export const SUPPORT_LIMITS = { voiceMaxSeconds: 60, attachmentMaxMb: 20 };
+// The support message schema accepts 50 attachments. Images share one message.
+export const SUPPORT_IMAGES_PER_MESSAGE = 50;
 export const SUPPORT_CATEGORIES = [
   '充電問題', '付款與退款', '訂單問題', '帳號與登入',
   '設備與綁定', '發票與收據', 'APP 使用', '其他問題',

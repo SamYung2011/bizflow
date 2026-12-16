@@ -22,11 +22,12 @@ export default function MessageBubble({ message, employees, options, onRetry, on
         <SupportIcon name="file" /><span><small>{t('關聯訂單')}</small><strong>{message.content} ↗</strong></span></a>
         : message.content && <SupportText text={message.content} />}
       {!!message.attachments?.length && !message.files && <div className={message.msgType === 'image' ? 'support-image-grid' : 'support-attachments'}>
-        {message.attachments.map(attachment => <Attachment key={attachment.cfid} attachment={attachment} type={message.msgType} options={options} onImage={onImage} />)}
+        {message.attachments.map((attachment, index) => <Attachment key={attachment.cfid} attachment={attachment} type={message.msgType} options={options} onImage={() => onImage(index)} />)}
       </div>}
       {!!message.files?.length && <div className={message.msgType === 'image' ? 'support-image-grid' : 'support-attachments'}>
         {message.files.map((file, index) => file.type.startsWith('image/')
-          ? <img className="support-local-image" key={index} src={message.previewUrls[index]} alt={file.name} />
+          ? <div key={index} className="support-attachment image"><button onClick={() => onImage(index)} aria-label={t('開啟圖片：{name}', { name: file.name })}>
+            <img src={message.previewUrls[index]} alt={file.name} /></button></div>
           : <div className="support-file" key={index}><SupportIcon name="file" /><span>{file.name}<small>{fileSize(file.size)}</small></span></div>)}
       </div>}
       <div className="support-message-meta"><time>{formatTime(message.createdAt, lang)}</time>
