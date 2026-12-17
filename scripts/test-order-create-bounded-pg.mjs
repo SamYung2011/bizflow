@@ -15,6 +15,7 @@ function check(label, run) { run(); console.log(`ok ${++passed} - ${label}`); }
 const query = (term, offset = 0, user) => JSON.parse(pg.asUser(`SELECT bizflow_order_customer_candidates(${literal(term)},${offset});`,user));
 try {
   pg.sql(migration); pg.sql(migration);
+  pg.sql(readFileSync(new URL("../migrations/133_order_customer_mainland_phone.sql", import.meta.url), "utf8"));
   pg.sql(`
     INSERT INTO customers(id,name,phone,email,address,car_make,car_model,created_at)
       SELECT md5('customer-'||i)::uuid,'Customer '||lpad(i::text,3,'0'),'852-'||i,'member-'||i||'@example.test','Address '||i,'Make '||i,'Model '||i,now()-i*interval '1 day'
@@ -35,6 +36,13 @@ try {
     INSERT INTO warehouses VALUES (md5('w1')::uuid,'First',1),(md5('w2')::uuid,'Second',2);
     INSERT INTO invoices(id,invoice_number) VALUES('n1','99'),('n2','100001'),('n3',NULL);
   `);
+  pg.sql("INSERT INTO customers(id,name,phone_mainland) VALUES (md5('mainland-only')::uuid,'Mainland only','13800001234');");
+  check("picker returns the mainland number when the phone field is empty", () => {
+    const [customer] = query('Mainland only').rows;
+    assert.equal(customer.phone, '');
+    assert.equal(customer.phone_mainland, '13800001234');
+  });
+  pg.sql("DELETE FROM customers WHERE id=md5('mainland-only')::uuid;");
   const visible = JSON.parse(pg.asUser("SELECT jsonb_agg(to_jsonb(c) ORDER BY name ASC NULLS LAST,id) FROM customers c;"));
   const byId = new Map(visible.map((row)=>[row.id,row]));
   const groups = buildCustomerGroups(visible).groups;

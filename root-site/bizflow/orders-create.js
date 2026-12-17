@@ -858,6 +858,7 @@ async function submitLiveCustomer() {
       id: result.customer.id,
       name: result.customer.name || "",
       phone: result.customer.phone || "",
+      phone_mainland: result.customer.phone_mainland || "",
       detail: {
         email: result.customer.email || "",
         carModel: [result.customer.car_make, result.customer.car_model].filter(Boolean).join(" "),
@@ -909,9 +910,10 @@ async function submitLiveOrder() {
   setNotice("");
   rerender();
   try {
+    const customer = selectedCustomer();
     const result = await createLiveOrder({
       customerId: state.selectedCustomerId,
-      invoicePhone: selectedCustomer()?.phone,
+      invoicePhone: customer?.phone || customer?.phone_mainland,
       salespersonId: state.salespersonId,
       items: state.lineItems.map((item) => ({ ...item })),
       fees: {
