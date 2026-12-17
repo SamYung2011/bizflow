@@ -4439,6 +4439,24 @@ Object.assign(DICT_FR, {
 
 Object.assign(DICT_EN, PROMPT_COPY.en);
 Object.assign(DICT_FR, PROMPT_COPY.fr);
+Object.assign(DICT_EN, {
+  "App 訂單的發票電話": "Invoice phone used in the app",
+  "請輸入有效的發票電話": "Enter a valid invoice phone number",
+  "請對照原始發票確認電話。": "Verify the number on the original invoice.",
+  "無法載入 App 訂單資料": "Could not load app order information",
+  "儲存發票電話": "Save invoice phone",
+  "App 訂單歸屬反饋": "Reported app orders",
+  "標記已核實": "Mark as reviewed",
+});
+Object.assign(DICT_FR, {
+  "App 訂單的發票電話": "Téléphone de la facture utilisé dans l’application",
+  "請輸入有效的發票電話": "Saisissez un numéro de téléphone de facture valide",
+  "請對照原始發票確認電話。": "Vérifiez le numéro sur la facture d’origine.",
+  "無法載入 App 訂單資料": "Impossible de charger les informations de commande de l’application",
+  "儲存發票電話": "Enregistrer le téléphone de la facture",
+  "App 訂單歸屬反饋": "Commandes signalées dans l’application",
+  "標記已核實": "Marquer comme vérifiée",
+});
 for (const [dictionary, supportCopy] of [[DICT_EN, SUPPORT_CHARGE_COPY.en], [DICT_FR, SUPPORT_CHARGE_COPY.fr]]) {
   for (const [key, label] of Object.entries(supportCopy)) dictionary[key] ??= label;
 }

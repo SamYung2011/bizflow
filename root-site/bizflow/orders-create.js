@@ -911,6 +911,7 @@ async function submitLiveOrder() {
   try {
     const result = await createLiveOrder({
       customerId: state.selectedCustomerId,
+      invoicePhone: selectedCustomer()?.phone,
       salespersonId: state.salespersonId,
       items: state.lineItems.map((item) => ({ ...item })),
       fees: {

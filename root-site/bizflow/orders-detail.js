@@ -20,6 +20,11 @@ import {
 } from "../data/live-orders-writes.js";
 import { createPrintDialog } from "./print/print-dialog.js";
 import { toPrintableOrder } from "./print/print-invoice.js";
+import { appOrderText, renderAppOrderReview } from "../components/app-order-review.js";
+import { normalizeAppOrderPhone } from "../data/app-order-phone.js";
+import { loadAppOrderReview, markAppOrderReviewed, saveAppOrderPhone } from "../data/live-app-orders.js";
+
+let appOrderReview = null;
 
 const dict = {
   zh: {
@@ -798,6 +803,7 @@ function renderDetail(helpers) {
 
     ${renderSalespersonCard(helpers)}
     ${renderCustomerInfo(helpers)}
+    ${renderAppOrderReview(appOrderReview, helpers)}
     ${renderTrackingCard(helpers)}
     ${renderTimeline(helpers)}
     <div class="orders-card-actions orders-card-actions--end">
@@ -1457,6 +1463,10 @@ export async function mountPage({ scope, signal, navigation, url = new URL(windo
   liveMode = typeof currentUser?.hasPermission === "function";
   liveWritable = liveMode && currentUser?.bizflowMainAccess === true;
   liveReadOnly = liveMode && !liveWritable;
+  const orderReview = liveWritable && orderId && nextDetailData
+    ? await loadAppOrderReview(orderId).catch(() => null) : null;
+  throwIfPageAborted(signal, scope);
+  appOrderReview = orderReview;
   pickerData = { productGroups: [] };
   writeOptions = { invoice: null, defaultWarehouseId: null, salespeople: [] };
   editReady = false;
@@ -1478,6 +1488,35 @@ export async function mountPage({ scope, signal, navigation, url = new URL(windo
       scope.listen(document, "change", onOrderDetailChange);
       scope.listen(document, "input", onOrderDetailInput);
       scope.listen(document, "keydown", onOrderDetailKeydown);
+      scope.listen(document, "submit", async (event) => {
+        if (!event.target.matches("[data-app-order-review]") || !appOrderReview) return;
+        event.preventDefault();
+        const form = event.target;
+        const status = form.querySelector("[data-app-order-status]");
+        const phone = form.elements.appOrderPhone.value;
+        const lang = currentHelpers?.lang ?? "zh";
+        const t = (key) => appOrderText(lang, key);
+        const action = event.submitter?.value;
+        if (action !== "review" && phone.trim() && !normalizeAppOrderPhone(phone)) {
+          status.textContent = t("invalid");
+          return;
+        }
+        for (const input of form.elements) input.disabled = true;
+        try {
+          if (action === "review") await markAppOrderReviewed(orderId);
+          else await saveAppOrderPhone(orderId, phone);
+          const updated = await loadAppOrderReview(orderId);
+          if (activeMountId !== mountId) return;
+          appOrderReview = updated;
+          rerender();
+          const notice = document.querySelector("[data-app-order-status]");
+          if (notice) notice.textContent = t("saved");
+        } catch {
+          if (form.isConnected) status.textContent = t("failed");
+        } finally {
+          for (const input of form.elements) input.disabled = false;
+        }
+      });
     },
     hasUnsavedChanges: hasOrderDetailUnsavedChanges,
     async canLeave() {
@@ -1491,6 +1530,7 @@ export async function mountPage({ scope, signal, navigation, url = new URL(windo
       printDialog?.dispose();
       printDialog = null;
       detailData = null;
+      appOrderReview = null;
       currentUser = null;
       unread = null;
       editReady = false;
