@@ -33,6 +33,14 @@ try {
     assert.equal(await page.getByText("+85260000001", { exact: false }).count(), 1);
     assert.equal(await page.locator('input[type=date]').inputValue(), "2028-02-29");
     if (process.env.SHOTS_DIR) await page.screenshot({ path: path.join(process.env.SHOTS_DIR, "after-bizflow-" + app + ".png") });
+    const newTab = page.waitForEvent("popup");
+    await page.getByRole("button", { name: "查看收據" }).click();
+    const receipt = await newTab;
+    await receipt.waitForURL("about:blank#q1-receipt");
+    assert.equal(await receipt.evaluate(() => window.opener), null);
+    assert.deepEqual(await page.evaluate(() => window.signed),
+      { bucket: "app-product-proofs", path: "test-owner/receipt.pdf", seconds: 300 });
+    await receipt.close();
     await page.locator('input[type=date]').fill("2028-03-01");
     await page.getByRole("button", { name: "確認", exact: true }).click();
     await page.getByText("App 產品登記待核實").waitFor({ state: "detached" });
@@ -40,6 +48,12 @@ try {
     assert.equal(saved.values.status, "confirmed"); assert.equal(saved.values.warranty_ends_on, "2028-03-01");
     assert.equal(saved.values.reviewed_by, "staff-1"); assert.ok(Date.parse(saved.values.reviewed_at));
     assert.deepEqual(saved.filters, { id: "reg-1", source: "manual", status: "pending" });
+    await page.goto(url);
+    await page.getByRole("button", { name: "不通過" }).click();
+    await page.getByText("App 產品登記待核實").waitFor({ state: "detached" });
+    const rejected = await page.evaluate(() => window.saved);
+    assert.equal(rejected.status, "rejected");
+    assert.equal(rejected.warranty_ends_on, null);
     console.log(app + " passed"); await page.close();
   }
 } finally { await browser.close(); await server.close(); }
