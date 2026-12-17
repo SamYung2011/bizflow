@@ -2,7 +2,7 @@ import { fetchAllTable, getCurrentUser, getSession, getSupabaseClient } from "./
 import { fetchAllTablePages } from "./fetch-all-pages.js";
 import { invalidateOrderQueriesAfterWrite } from "./live-orders-query.js";
 import { allRows, invalidateLiveTables } from "./live-snapshot-utils.js";
-import { insertWithAppOrderPhone, normalizeAppOrderPhone } from "./app-order-phone.js";
+import { normalizeAppOrderPhone } from "./app-order-phone.js";
 
 const COMMISSION_CUTOFF = "2026-05-09";
 const COMMISSION_RULES = { "轉插": 600 };
@@ -125,10 +125,7 @@ async function insertInvoiceWithRetry(client, buildPayload, maxAttempts = 8) {
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     const invoiceNumber = base + attempt;
     if (invoiceNumber >= 100000) throw new Error("Five-digit invoice number space exhausted");
-    const result = await insertWithAppOrderPhone(
-      (payload) => client.from("invoices").insert(payload).select("*").single(),
-      buildPayload(invoiceNumber)
-    );
+    const result = await client.from("invoices").insert(buildPayload(invoiceNumber)).select("*").single();
     if (!result.error) return result.data;
     if (result.error.code !== "23505") throw result.error;
   }

@@ -9,11 +9,3 @@ export function normalizeAppOrderPhone(value) {
   if (phone.startsWith("+86") && !/^\+861\d{10}$/.test(phone)) return null
   return phone
 }
-
-export async function insertWithAppOrderPhone(insert, payload) {
-  const result = await insert(payload)
-  const error = result.error
-  if (error?.code !== "PGRST204" || !error.message?.includes("'app_order_phone'") || !("app_order_phone" in payload)) return result
-  const { app_order_phone: _phone, ...legacy } = payload
-  return insert(legacy)
-}

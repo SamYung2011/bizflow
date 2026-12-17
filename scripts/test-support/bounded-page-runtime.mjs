@@ -10,6 +10,7 @@ export function instrumentModule(file, bindings, hooks) {
 export function deferred(){let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});return{promise,resolve,reject};}
 export function pageScope(){const controller=new AbortController(),cleanups=[];return{signal:controller.signal,isCurrent:()=>!controller.signal.aborted,onCleanup:fn=>cleanups.push(fn),listen(){},stop(){controller.abort();cleanups.forEach(fn=>fn());}};}
 export const pageBindings={
+  loadAppOrderReview:async()=>null,renderAppOrderReview:()=>'',
   window:{location:{href:'http://localhost/bizflow/orders-detail.html?id=invoice'}},
   document:{querySelector:()=>null,querySelectorAll:()=>[],activeElement:null},
   createShippingFeePanel:()=>({isOpen:()=>false,dispose(){},close(){}}),
