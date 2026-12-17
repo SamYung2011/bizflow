@@ -75,5 +75,13 @@ try {
   check("private RPCs cannot be invoked by staff or guests", () => {
     for(const role of ["authenticated","anon"]) assert.equal(pg.sql("SELECT has_function_privilege('"+role+"','public.bizflow_app_product_kinds()','execute')"),"f");
   });
+  check("removing an invoice preserves a removed audit record and leaves no active registration", () => {
+    pg.sql("INSERT INTO invoices(id,invoice_number,date,status,items,app_order_phone) SELECT 'deleted-test','INV-deleted',date,status,items,app_order_phone FROM invoices WHERE id='A'");
+    orders(b, 5);
+    const registered = json("bizflow_app_product_confirm(" + b + "," + phone + ",'deleted-test',ARRAY[1])");
+    assert.deepEqual(registered.registered, [1]);
+    pg.sql("DELETE FROM invoices WHERE id='deleted-test'");
+    assert.equal(pg.sql("SELECT count(*) FROM app_product_registrations WHERE source='order' AND status='removed' AND invoice_id IS NULL AND line_position=1"), "1");
+  });
   console.log("PRODUCT_REGISTRATION_PG="+passed+"/"+passed);
 } finally { pg.close(); }
