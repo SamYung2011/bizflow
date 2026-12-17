@@ -5,7 +5,7 @@ import { useAppContext } from '../context/AppContext.jsx'
 import { useT } from '../i18n.jsx'
 import { Icon } from '../components/Icon.jsx'
 import InvoiceEditModal from '../components/InvoiceEditModal.jsx'
-import { AppOrderReviews } from '../components/AppOrderReview.jsx'
+import { AppOrderReviews, ProductReviews } from '../components/AppOrderReview.jsx'
 import { copyTextWithFallback } from '../lib/clipboard.js'
 import { fmtInvNum, invoiceSource, formatNotes, insertInvoiceWithRetry } from '../lib/invoiceHelpers.js'
 import { deriveShippingStatus, isShippingTrackable, isProblematicShipping } from '../lib/shippingHelpers.js'
@@ -499,6 +499,7 @@ export default function InvoicesView({
           <input placeholder={t("搜尋發票 / 順豐單號...")} value={search} onChange={e => { setSearch(e.target.value); setVisibleInvoices(30); }} style={{ border: "none", background: "none", outline: "none", fontSize: 14, width: "100%" }} />
         </div>
 
+        <ProductReviews />
         <AppOrderReviews onOpenInvoice={async (id) => {
           const { data, error } = await supabase.from("invoices").select("*").eq("id", id).single()
           if (error) toastError(t("無法載入 App 訂單資料"), { detail: error })

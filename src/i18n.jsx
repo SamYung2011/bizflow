@@ -4576,3 +4576,45 @@ Object.assign(DICT_FR, {
   "已排期": "Planifiée",
   "已下架": "Hors ligne"
 });
+
+for (const [key, value] of Object.entries({
+  "App 產品登記待核實": "App product registrations to review",
+  "產品": "Product",
+  "購買渠道": "Purchase channel",
+  "網店": "Online store",
+  "經銷商": "Dealer",
+  "展覽／活動": "Event",
+  "其他": "Other",
+  "購買日期": "Purchase date",
+  "不記得": "Not remembered",
+  "訂單號碼": "Order number",
+  "購買電話": "Purchase phone",
+  "App 帳戶號碼": "App account phone",
+  "提交時間": "Submitted",
+  "預計保養到期日": "Estimated warranty end",
+  "保養到期日": "Warranty end",
+  "查看收據": "View receipt",
+  "確認": "Confirm",
+  "不通過": "Reject"
+})) DICT_EN[key] ??= value;
+
+for (const [key, value] of Object.entries({
+  "App 產品登記待核實": "Enregistrements de produits à vérifier",
+  "產品": "Produit",
+  "購買渠道": "Canal d’achat",
+  "網店": "Boutique en ligne",
+  "經銷商": "Revendeur",
+  "展覽／活動": "Événement",
+  "其他": "Autre",
+  "購買日期": "Date d’achat",
+  "不記得": "Date inconnue",
+  "訂單號碼": "Numéro de commande",
+  "購買電話": "Téléphone à l’achat",
+  "App 帳戶號碼": "Téléphone du compte",
+  "提交時間": "Date d’envoi",
+  "預計保養到期日": "Fin de garantie estimée",
+  "保養到期日": "Fin de garantie",
+  "查看收據": "Voir le justificatif",
+  "確認": "Confirmer",
+  "不通過": "Refuser"
+})) DICT_FR[key] ??= value;

@@ -62,7 +62,11 @@ async function sendCode(phone: string, code: string, language: string) {
   return result?.messages?.[0]?.id ? reply({ accepted: true }) : reply({ error: "messaging rejected" }, 502);
 }
 
-Deno.serve(async (request) => {
+function validInvoiceId(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && value.length <= 255 && !/[\u0000-\u001f\u007f]/.test(value);
+}
+
+export async function handler(request: Request) {
   if (request.method !== "POST") return reply({ error: "method not allowed" }, 405);
   if (!await authorized(request.headers.get("x-honnmono-phone-token") ?? "")) {
     return reply({ error: "unauthorized" }, 401);
@@ -73,10 +77,14 @@ Deno.serve(async (request) => {
         && typeof body.code === "string" && /^\d{6}$/.test(body.code) && typeof body.language === "string") {
       return await sendCode(body.phone, body.code, body.language);
     }
+    const supabase = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"));
+    if (body.action === "product-kinds") {
+      const { data, error } = await supabase.rpc("bizflow_app_product_kinds");
+      return error ? reply({ error: "product lookup failed" }, 502) : reply({ kinds: data });
+    }
     if (typeof body.accountKey !== "string" || !uuid.test(body.accountKey)) {
       return reply({ error: "invalid request" }, 400);
     }
-    const supabase = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"));
     if (typeof body.phone !== "string" || !e164.test(body.phone)) {
       return reply({ error: "invalid request" }, 400);
     }
@@ -86,8 +94,51 @@ Deno.serve(async (request) => {
       });
       return error ? reply({ error: "order lookup failed" }, 502) : reply({ items: data });
     }
-    if (body.action === "dispute" && typeof body.invoiceId === "string" && body.invoiceId.length > 0
-        && body.invoiceId.length <= 255 && !/[\u0000-\u001f\u007f]/.test(body.invoiceId)) {
+    if (body.action === "products") {
+      const { data, error } = await supabase.rpc("bizflow_app_product_list", {
+        p_account_key: body.accountKey, p_phone: body.phone,
+      });
+      return error ? reply({ error: "product lookup failed" }, 502) : reply({ items: data });
+    }
+    if (body.action === "products-confirm" && validInvoiceId(body.invoiceId)
+        && Array.isArray(body.positions) && body.positions.length >= 1 && body.positions.length <= 50
+        && body.positions.every((n: number) => Number.isSafeInteger(n) && n > 0)) {
+      const { data, error } = await supabase.rpc("bizflow_app_product_confirm", {
+        p_account_key: body.accountKey, p_phone: body.phone, p_invoice_id: body.invoiceId, p_positions: body.positions,
+      });
+      return error ? reply({ error: "product confirmation failed" }, 502) : reply(data);
+    }
+    if (body.action === "products-manual" && typeof body.kind === "string" && body.kind.trim()
+        && typeof body.purchasePhone === "string" && e164.test(body.purchasePhone)
+        && ["online","event","dealer","other"].includes(body.channel)
+        && (body.purchaseDate == null || /^\d{4}-\d{2}-\d{2}$/.test(body.purchaseDate))
+        && (body.orderRef == null || (typeof body.orderRef === "string" && body.orderRef.length <= 64))) {
+      const bucket = supabase.storage.from("app-product-proofs");
+      let path: string | null = null;
+      if (body.proof) {
+        const suffix = body.proof.mime === "image/jpeg" ? "jpg" : body.proof.mime === "image/png" ? "png" : "pdf";
+        path = body.accountKey + "/" + crypto.randomUUID() + "." + suffix;
+        const bytes = Uint8Array.from(atob(body.proof.data), c => c.charCodeAt(0));
+        const { error } = await bucket.upload(path, bytes, { contentType: body.proof.mime });
+        if (error) return reply({ error: "proof upload failed" }, 502);
+      }
+      let keep = false;
+      try {
+        const { data, error } = await supabase.rpc("bizflow_app_product_manual", {
+          p_account_key: body.accountKey, p_phone: body.phone, p_kind: body.kind,
+          p_purchase_phone: body.purchasePhone, p_purchase_date: body.purchaseDate ?? null,
+          p_channel: body.channel, p_order_ref: body.orderRef ?? null, p_proof_path: path,
+        });
+        keep = !error && !!data?.id;
+        return error ? reply({ error: "registration failed" }, 502) : reply(data);
+      } finally {
+        if (path && !keep) {
+          const removed = await bucket.remove([path]);
+          if (removed.error) throw new Error("Proof cleanup failed");
+        }
+      }
+    }
+    if (body.action === "dispute" && validInvoiceId(body.invoiceId)) {
       const { data, error } = await supabase.rpc("bizflow_app_order_dispute", {
         p_invoice_id: body.invoiceId, p_account_key: body.accountKey, p_phone: body.phone,
       });
@@ -97,4 +148,6 @@ Deno.serve(async (request) => {
   } catch {
     return reply({ error: "request failed" }, 502);
   }
-});
+}
+
+Deno.serve(handler);

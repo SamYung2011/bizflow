@@ -1,3 +1,5 @@
+import { appOrderText, expectedWarrantyDate, productReviewFields, openProductProof } from "../../root-site/components/app-order-review.js"
+import { loadProductReviews, productProofUrl, reviewProduct } from "../../root-site/data/live-app-orders.js"
 import React, { useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useT } from "../i18n.jsx"
@@ -111,4 +113,38 @@ export function AppOrderReviews({ onOpenInvoice }) {
       ))}
     </section>
   )
+}
+
+const registrationsKey = ["bf", "manual-product-reviews"]
+
+export function ProductReviews({ client = supabase }) {
+  const { t } = useT()
+  const label = key => t(appOrderText("zh", key))
+  const query = useQueryClient()
+  const { data = [], isError } = useQuery({ queryKey: registrationsKey, queryFn: () => loadProductReviews(client) })
+  const [busy, setBusy] = useState(null)
+  if (isError) return <p role="alert">{t("無法載入 App 訂單資料")}</p>
+  if (!data.length) return null
+
+  async function act(event, row, action) {
+    const input = event.currentTarget.closest("fieldset").querySelector("input")
+    if (action === "confirm" && !input.reportValidity()) return
+    setBusy(row.id)
+    try {
+      if (action === "proof") await openProductProof(row.proof_path, path => productProofUrl(path, client))
+      else {
+        await reviewProduct(row.id, action === "confirm", input.value, client)
+        query.setQueryData(registrationsKey, rows => rows.filter(item => item.id !== row.id))
+      }
+    } catch (error) { toastError(t("儲存失敗"), { detail: error }) }
+    finally { setBusy(null) }
+  }
+
+  return <section><h2>{label("title")}</h2>{data.map(row =>
+    <fieldset key={row.id} disabled={busy !== null}>
+      {productReviewFields(row, label).map(([key, value]) => <div key={key}><strong>{label(key)}</strong> {value || "—"}</div>)}
+      <label>{label("expiry")} <input type="date" required defaultValue={expectedWarrantyDate(row)} /></label>
+      {(row.proof_path ? ["proof", "confirm", "reject"] : ["confirm", "reject"]).map(action =>
+        <button key={action} onClick={e => act(e, row, action)}>{label(action)}</button>)}
+    </fieldset>)}</section>
 }
