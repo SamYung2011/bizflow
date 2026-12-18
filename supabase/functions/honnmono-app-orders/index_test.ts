@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
 
 const token = "p".repeat(48);
 Deno.env.set("HONNMONO_PHONE_RELAY_TOKEN", token);
@@ -10,19 +11,24 @@ const serve = Object.getOwnPropertyDescriptor(Deno, "serve")!;
 Object.defineProperty(Deno, "serve", { configurable: true, value: (callback: typeof handler) => { handler = callback; } });
 try { await import("./index.ts"); } finally { Object.defineProperty(Deno, "serve", serve); }
 const account = { accountKey: "00000000-0000-4000-8000-000000000001", phone: "+85260000001" };
-const manual = { ...account, kind: "dc_adaptor", purchasePhone: account.phone, channel: "dealer",
+const manual = { ...account, submissionId: "00000000-0000-4000-8000-000000000009", kind: "dc_adaptor", purchasePhone: account.phone, channel: "dealer",
   proof: { mime: "application/pdf", data: btoa("%PDF-1.4 offline") } };
 
-async function check(action: string, payload: object, result: unknown, expected: object, fail = false) {
+async function check(action: string, payload: object, result: unknown, expected: object, fail = false, cleanupFails = false) {
   const calls: { method: string; url: string; body: unknown }[] = [];
   const original = globalThis.fetch;
   globalThis.fetch = async (input, init) => {
     const request = new Request(input, init);
     const url = new URL(request.url);
     if (url.hostname !== "example.test") throw new Error("Unexpected fixture URL");
-    const body = request.headers.get("content-type")?.includes("json") ? await request.json() : null;
+    const upload = request.method === "POST" && url.pathname.startsWith("/storage/v1/object/app-product-proofs/");
+    const body = upload ? new Uint8Array(await request.arrayBuffer()) : await request.json();
     calls.push({ method: request.method, url: url.pathname, body });
     const rpc = url.pathname.startsWith("/rest/v1/rpc/");
+    if (request.method === "DELETE" && cleanupFails) return Response.json({message:"delete failed"}, {status:403});
+    if (url.pathname.endsWith("/bizflow_app_product_manual") && result && typeof result === "object" && "id" in result) {
+      return Response.json({proofPath: body.p_proof_path, ...result});
+    }
     return Response.json(rpc ? result : {}, { status: rpc && fail ? 500 : 200 });
   };
   const send = (secret: string) => handler(new Request("https://offline.test", { method: "POST",
@@ -52,12 +58,33 @@ Deno.test("manual stores the receipt under the verified account before recording
   const calls = await check("products-manual",manual,{id:"registered"},{id:"registered"});
   assert.equal(calls.length,2);assert.ok(calls[0].url.includes("/app-product-proofs/"+account.accountKey+"/"));
   assert.ok(calls[0].url.endsWith(".pdf"));
+  assert.equal((calls[1].body as {p_submission_id: string}).p_submission_id,manual.submissionId);
 });
 for (const failed of [false,true]) Deno.test("manual cleans up receipt on "+(failed?"RPC failure":"conflict"), async () => {
   const calls = await check("products-manual",manual,failed?{message:"error"}:{conflict:true},{conflict:true},failed);
   assert.equal(calls.length,3);assert.equal(calls[2].method,"DELETE");
   assert.deepEqual(calls[2].body,{prefixes:[calls[0].url.split("/app-product-proofs/")[1]]});
 });
-Deno.test("5 MiB proof survives the request round trip", async () => {
-  await check("products-manual",{...manual,proof:{mime:"application/pdf",data:btoa("%PDF-"+"x".repeat(5*1024*1024-5))}},{id:"large"},{id:"large"});
+Deno.test("5 MiB PDF matches the storage upload byte for byte", async () => {
+  const original = new Uint8Array(5 * 1024 * 1024);
+  for (let i = 0; i < original.length; i++) original[i] = (i * 31 + 7) & 255;
+  original.set(new TextEncoder().encode("%PDF-"));
+  const proof = { mime: "application/pdf", data: Buffer.from(original).toString("base64") };
+  const calls = await check("products-manual", {...manual, proof}, {id:"large"}, {id:"large"});
+  const upload = calls[0].body;
+  assert.ok(upload instanceof Uint8Array);
+  assert.equal(upload.length, original.length);
+  assert.deepEqual(upload, original);
+});
+Deno.test("retry discards only the newly uploaded duplicate receipt", async () => {
+  const calls = await check("products-manual", manual, {id:"existing",proofPath:"original.pdf"}, {id:"existing"});
+  const newPath = calls[0].url.split("/app-product-proofs/")[1];
+  assert.deepEqual(calls[2].body,{prefixes:[newPath]});
+  assert.notEqual(newPath,"original.pdf");
+});
+Deno.test("cleanup failure preserves the original conflict or invalid kind", async () => {
+  for (const result of [{conflict:true}, {error:"invalid_kind"}]) {
+    const calls = await check("products-manual", manual, result, result, false, true);
+    assert.equal(calls[2].method,"DELETE");
+  }
 });

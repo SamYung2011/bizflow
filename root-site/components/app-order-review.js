@@ -109,21 +109,12 @@ export function renderAppOrderReports(reports, { escapeHtml: e, lang }) {
   </section>`;
 }
 
-export function expectedWarrantyDate(row) {
-  const months = row.app_product_kinds?.warranty_months;
-  if (!row.purchase_date || months == null) return "";
-  const [year, month, day] = row.purchase_date.split("-").map(Number);
-  const end = new Date(Date.UTC(year, month + months, 0));
-  end.setUTCDate(Math.min(day, end.getUTCDate()));
-  return end.toISOString().slice(0, 10);
-}
-
 export function productReviewFields(row, t) {
   return [
     ["product", row.app_product_kinds?.name_zh_hant || row.product_name],
     ["channel", t(row.channel)], ["date", row.purchase_date || t("unknown")], ["order", row.order_ref],
     ["purchasePhone", row.purchase_phone], ["accountPhone", row.account_phone],
-    ["submitted", new Date(row.created_at).toLocaleString()], ["expected", expectedWarrantyDate(row)],
+    ["submitted", new Date(row.created_at).toLocaleString()], ["expected", row.expected_warranty_ends_on],
   ];
 }
 
@@ -133,7 +124,7 @@ export function renderProductReviews(rows, { escapeHtml: e, lang }) {
   return '<section class="orders-detail-card"><h2>' + e(t("title")) + '</h2>' + rows.map(row =>
     '<fieldset data-registration="' + e(row.id) + '">' + productReviewFields(row, t).map(([key, value]) =>
       '<div><b>' + e(t(key)) + '</b> ' + e(value || "—") + '</div>').join("") +
-    '<label>' + e(t("expiry")) + ' <input type="date" required value="' + e(expectedWarrantyDate(row)) + '"></label>' +
+    '<label>' + e(t("expiry")) + ' <input type="date" required value="' + e(row.expected_warranty_ends_on || "") + '"></label>' +
     '<div class="orders-card-actions">' + (row.proof_path ? reviewButton("proof", t) : "") +
     reviewButton("confirm", t) + reviewButton("reject", t) + '</div><output role="status"></output></fieldset>'
   ).join("") + '</section>';

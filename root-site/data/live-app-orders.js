@@ -40,7 +40,7 @@ export async function markAppOrderReviewed(invoiceId) {
 export async function loadProductReviews(client) {
   client ??= await getSupabaseClient();
   const { data, error } = await client.from("app_product_registrations")
-    .select("id,product_name,channel,purchase_date,order_ref,purchase_phone,account_phone,created_at,proof_path,app_product_kinds(name_zh_hant,warranty_months)")
+    .select("id,product_name,channel,purchase_date,order_ref,purchase_phone,account_phone,created_at,proof_path,expected_warranty_ends_on,app_product_kinds(name_zh_hant)")
     .eq("source", "manual").eq("status", "pending").order("created_at");
   if (error) throw error;
   return data;
@@ -55,7 +55,8 @@ export async function productProofUrl(path, client) {
 
 export async function reviewProduct(id, confirmed, date, client) {
   client ??= await getSupabaseClient();
-  const { data: { user }, error: authError } = await client.auth.getUser();
+  const { data: { session }, error: authError } = await client.auth.getSession();
+  const user = session?.user;
   if (authError || !user) throw authError || new Error("Authentication required");
   const { error } = await client.from("app_product_registrations").update({
     status: confirmed ? "confirmed" : "rejected", warranty_ends_on: confirmed ? date : null,

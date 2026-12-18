@@ -1,4 +1,4 @@
-import { appOrderText, expectedWarrantyDate, productReviewFields, openProductProof } from "../../root-site/components/app-order-review.js"
+import { appOrderText, productReviewFields, openProductProof } from "../../root-site/components/app-order-review.js"
 import { loadProductReviews, productProofUrl, reviewProduct } from "../../root-site/data/live-app-orders.js"
 import React, { useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
@@ -143,7 +143,7 @@ export function ProductReviews({ client = supabase }) {
   return <section><h2>{label("title")}</h2>{data.map(row =>
     <fieldset key={row.id} disabled={busy !== null}>
       {productReviewFields(row, label).map(([key, value]) => <div key={key}><strong>{label(key)}</strong> {value || "—"}</div>)}
-      <label>{label("expiry")} <input type="date" required defaultValue={expectedWarrantyDate(row)} /></label>
+      <label>{label("expiry")} <input type="date" required defaultValue={row.expected_warranty_ends_on || ""} /></label>
       {(row.proof_path ? ["proof", "confirm", "reject"] : ["confirm", "reject"]).map(action =>
         <button key={action} onClick={e => act(e, row, action)}>{label(action)}</button>)}
     </fieldset>)}</section>

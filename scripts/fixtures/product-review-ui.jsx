@@ -9,8 +9,8 @@ import { loadProductReviews, reviewProduct, productProofUrl } from "../../root-s
 const params = new URLSearchParams(location.search);
 let rows = params.has("empty") ? [] : [{
   id: "reg-1", source: "manual", status: "pending", product_name: "Adapter",
-  app_product_kinds: { name_zh_hant: "DC Adaptor Pro", warranty_months: 1 },
-  purchase_date: "2028-01-31", channel: "online", order_ref: "TEST-1",
+  app_product_kinds: { name_zh_hant: "DC Adaptor Pro" },
+  purchase_date: "2028-01-31", expected_warranty_ends_on: "2028-02-29", channel: "online", order_ref: "TEST-1",
   proof_path: "test-owner/receipt.pdf", purchase_phone: "+85260000001", account_phone: "+85260000002", created_at: "2026-12-18T00:00:00Z",
 }];
 window.reads = 0;
@@ -23,12 +23,15 @@ const client = {
       } };
     },
   },
-  auth: { getUser: async () => ({ data: { user: { id: "staff-1" } } }) },
+  auth: { getSession: async () => ({ data: { session: { user: { id: "staff-1" } } } }) },
   from(table) {
     if (table !== "app_product_registrations") throw Error(table);
     const filters = {};
     return {
-      select() { return this; }, eq(key, value) { filters[key] = value; return this; },
+      select(fields) {
+        if (fields !== "id" && !fields.split(",").includes("expected_warranty_ends_on")) throw Error("Missing database expiry");
+        return this;
+      }, eq(key, value) { filters[key] = value; return this; },
       async order() { window.reads++; return { data: rows.filter(row => Object.entries(filters).every(([k,v]) => row[k] === v)) }; },
       update(values) { window.saved = values; return this; },
       async single() { window.filters = filters; return { data: { id: filters.id } }; },

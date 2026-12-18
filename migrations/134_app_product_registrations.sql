@@ -19,10 +19,12 @@ VALUES
   ('dc_adaptor_pro','DC Adaptor Pro','DC Adaptor Pro','DC Adaptor Pro',24,true,2,true),
   ('ac_adaptor','GBT–Type 2 AC 轉插','GBT–Type 2 AC 转接器','GBT–Type 2 AC Adaptor',12,false,3,true),
   ('d09','AI Camera D09','AI Camera D09','AI Camera D09',12,true,4,true),
-  ('magcar_3','Magcar 3','Magcar 3','Magcar 3',NULL,false,5,true),
+  ('magcar_3','Magcar 3','Magcar 3','Magcar 3',12,false,5,true),
   ('p023','P023 極速充氣泵','P023 极速充气泵','P023 Fast Air Pump',NULL,false,6,true),
-  ('cable','充電線','充电线','Charging cable',12,false,7,false)
+  ('cable','充電線','充电线','Charging cable',12,false,7,false),
+  ('charger','家用充電樁','家用充电桩','Home charger',24,false,8,false)
 ON CONFLICT (kind) DO NOTHING;
+UPDATE public.app_product_kinds SET warranty_months=12 WHERE kind='magcar_3' AND warranty_months IS NULL;
 
 ALTER TABLE public.products ADD COLUMN IF NOT EXISTS app_product_kind text REFERENCES public.app_product_kinds(kind);
 UPDATE public.products AS product SET app_product_kind = mapping.kind
@@ -125,7 +127,33 @@ FROM (VALUES
   ('b055acb9-3157-4dcc-aa77-851b0ab87fa5'::uuid, 'dc_adaptor_pro'),
   ('29302826-ad53-46a5-8ad7-ebea1d55cadc'::uuid, 'dc_adaptor_pro'),
   ('546e401d-2cdd-40a0-ba19-54461c5b7ce5'::uuid, 'dc_adaptor_pro'),
-  ('26a83b14-44b4-4ea5-832d-8a9c166c8c22'::uuid, 'dc_adaptor_pro')
+  ('26a83b14-44b4-4ea5-832d-8a9c166c8c22'::uuid, 'dc_adaptor_pro'),
+  ('11feeec0-f7d2-4d01-a99f-fc5cb6e4657c'::uuid, 'charger'),
+  ('16e44e1b-2139-442f-b5e8-c8d0336c7220'::uuid, 'charger'),
+  ('a8641ea8-16b4-4d89-b018-2edecb407388'::uuid, 'charger'),
+  ('7b0a4591-8e67-43d5-b6e5-4b371638a991'::uuid, 'charger'),
+  ('92a25213-6876-4503-829d-c4ab1586499e'::uuid, 'charger'),
+  ('c47a7a1a-3392-4362-92ba-1992629f6669'::uuid, 'charger'),
+  ('479817d3-4dc6-4282-bd96-9cc8e9bdc37a'::uuid, 'charger'),
+  ('c9ce1c9d-eb1b-4887-a3f2-fa20d42aa52f'::uuid, 'charger'),
+  ('6dea102e-d0c8-40c4-b150-6f93fe7de35e'::uuid, 'charger'),
+  ('5ada8b9f-d1a1-4f0a-ae21-4a9b7a324b3d'::uuid, 'charger'),
+  ('875c64d2-46cb-4fdd-ad9a-525a01efa107'::uuid, 'charger'),
+  ('227881ab-f222-46eb-bdab-97fd067261d0'::uuid, 'charger'),
+  ('68feef47-a1a9-4c05-a264-6b7c10a0e264'::uuid, 'charger'),
+  ('afc54f09-6204-4a64-8df1-ce4d3ebaf466'::uuid, 'charger'),
+  ('6102566a-0b76-4b71-8ef7-3c928004f5f9'::uuid, 'charger'),
+  ('1d0bd8d1-73fa-4d73-9f89-e57c112ef558'::uuid, 'charger'),
+  ('5fb12b00-bc13-43c8-8a4e-289d52114519'::uuid, 'charger'),
+  ('75d4b259-2e86-49d3-8bc5-44916c7fdde0'::uuid, 'charger'),
+  ('4fe4f9ac-4396-4c45-9fe2-31117953481b'::uuid, 'charger'),
+  ('94427e0b-ce05-466e-85f6-bd57618d1026'::uuid, 'charger'),
+  ('b403fa30-0a66-437f-b64f-f1d60ea785f7'::uuid, 'charger'),
+  ('c41c2011-cba0-4580-b6ce-597874a9f38d'::uuid, 'magcar_3'),
+  ('b8e8e780-de47-4dcb-8bd5-9f073bb23e12'::uuid, 'magcar_3'),
+  ('1d6986ec-d315-48b9-b143-a5d306629956'::uuid, 'magcar_3'),
+  ('9cdf06d5-1691-4a96-a6e2-28e4ca590e5e'::uuid, 'magcar_3'),
+  ('390fff19-7241-4902-a7a4-76562edea005'::uuid, 'magcar_3')
 ) AS mapping(id,kind)
 WHERE product.id = mapping.id AND product.app_product_kind IS DISTINCT FROM mapping.kind;
 
@@ -144,6 +172,19 @@ CREATE TABLE IF NOT EXISTS public.app_product_registrations (
   CHECK (source <> 'order' OR (line_position IS NOT NULL AND (invoice_id IS NOT NULL OR status = 'removed'))),
   CHECK (source <> 'manual' OR status <> 'confirmed' OR warranty_ends_on IS NOT NULL)
 );
+ALTER TABLE public.app_product_registrations ADD COLUMN IF NOT EXISTS submission_id uuid;
+CREATE UNIQUE INDEX IF NOT EXISTS app_registration_submission
+  ON public.app_product_registrations(account_key,submission_id);
+
+CREATE OR REPLACE FUNCTION public.expected_warranty_ends_on(r public.app_product_registrations)
+RETURNS date LANGUAGE sql STABLE SET search_path='' AS $$
+  SELECT public.bizflow_add_months_clamped(r.purchase_date,k.warranty_months)
+  FROM public.app_product_kinds k WHERE k.kind=r.kind;
+$$;
+REVOKE ALL ON FUNCTION public.expected_warranty_ends_on(public.app_product_registrations)
+  FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.expected_warranty_ends_on(public.app_product_registrations) TO authenticated;
+
 -- Preserve the registration audit trail if the underlying invoice is deleted.
 CREATE OR REPLACE FUNCTION public.bizflow_registration_invoice_removed() RETURNS trigger
 LANGUAGE plpgsql SET search_path = '' AS $$
@@ -220,7 +261,8 @@ LANGUAGE sql STABLE SET search_path = '' AS $function$
       ORDER BY entry.created_at DESC, entry.id DESC
       LIMIT 1
     ) AS renewal ON true
-    WHERE invoice.id = p_invoice_id AND NULLIF(btrim(line.item->>'name'), '') IS NOT NULL AND quantity.value > 0;
+    WHERE invoice.id = p_invoice_id AND NULLIF(btrim(line.item->>'name'), '') IS NOT NULL AND quantity.value > 0
+      AND product.app_product_kind IS NOT NULL;
 $function$;
 
 CREATE OR REPLACE FUNCTION public.bizflow_app_order_list(p_phone text, p_account_key uuid, p_verified_at bigint)
@@ -318,32 +360,47 @@ RETURNS jsonb LANGUAGE sql SET search_path='' AS $$
   ) SELECT jsonb_build_object('registered',COALESCE(jsonb_agg(line_position ORDER BY line_position),'[]'::jsonb)) FROM inserted;
 $$;
 
-CREATE OR REPLACE FUNCTION public.bizflow_app_product_manual(p_account_key uuid,p_phone text,p_kind text,p_purchase_phone text,p_purchase_date date,p_channel text,p_order_ref text,p_proof_path text)
-RETURNS jsonb LANGUAGE plpgsql SET search_path='' AS $$
+DROP FUNCTION IF EXISTS public.bizflow_app_product_manual(uuid,text,text,text,date,text,text,text);
+CREATE OR REPLACE FUNCTION public.bizflow_app_product_manual(
+  p_account_key uuid,p_phone text,p_kind text,p_purchase_phone text,p_purchase_date date,
+  p_channel text,p_order_ref text,p_proof_path text,p_submission_id uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE
   category public.app_product_kinds%ROWTYPE;
-  registration_id uuid;
+  registration public.app_product_registrations%ROWTYPE;
 BEGIN
-  IF EXISTS (SELECT 1 FROM public.invoices i JOIN public.app_order_claims c ON c.invoice_id=i.id
-    JOIN public.app_product_registrations r ON r.invoice_id=i.id AND r.source='order' AND r.status='confirmed'
-    WHERE lower(btrim(i.invoice_number::text))=lower(NULLIF(btrim(p_order_ref),''))
-      AND c.account_key<>p_account_key) THEN RETURN jsonb_build_object('conflict',true); END IF;
-  SELECT * INTO STRICT category FROM public.app_product_kinds WHERE kind=p_kind AND active;
-  INSERT INTO public.app_product_registrations(account_key,account_phone,source,kind,product_name,channel,purchase_date,
-    order_ref,purchase_phone,proof_path) VALUES(p_account_key,p_phone,'manual',p_kind,category.name_zh_hant,
-    p_channel,p_purchase_date,NULLIF(btrim(p_order_ref),''),p_purchase_phone,p_proof_path) RETURNING id INTO registration_id;
-  RETURN jsonb_build_object('id',registration_id,'status','pending','expectedWarrantyEndsOn',
-    public.bizflow_add_months_clamped(p_purchase_date,category.warranty_months));
+  IF p_submission_id IS NULL THEN RAISE EXCEPTION 'submission id required' USING ERRCODE='22023'; END IF;
+  SELECT * INTO registration FROM public.app_product_registrations
+    WHERE account_key=p_account_key AND submission_id=p_submission_id;
+  IF NOT FOUND THEN
+    SELECT * INTO category FROM public.app_product_kinds WHERE kind=p_kind AND active;
+    IF NOT FOUND THEN RETURN jsonb_build_object('error','invalid_kind'); END IF;
+    IF EXISTS (SELECT 1 FROM public.invoices i JOIN public.app_order_claims c ON c.invoice_id=i.id
+      JOIN public.app_product_registrations r ON r.invoice_id=i.id AND r.source='order' AND r.status='confirmed'
+      WHERE lower(btrim(i.invoice_number::text))=lower(NULLIF(btrim(p_order_ref),''))
+        AND c.account_key<>p_account_key) THEN RETURN jsonb_build_object('conflict',true); END IF;
+    INSERT INTO public.app_product_registrations(account_key,account_phone,submission_id,source,kind,product_name,
+      channel,purchase_date,order_ref,purchase_phone,proof_path)
+    VALUES(p_account_key,p_phone,p_submission_id,'manual',p_kind,category.name_zh_hant,p_channel,p_purchase_date,
+      NULLIF(btrim(p_order_ref),''),p_purchase_phone,p_proof_path)
+    ON CONFLICT (account_key,submission_id) DO NOTHING RETURNING * INTO registration;
+    IF NOT FOUND THEN
+      SELECT * INTO STRICT registration FROM public.app_product_registrations
+        WHERE account_key=p_account_key AND submission_id=p_submission_id;
+    END IF;
+  END IF;
+  RETURN jsonb_build_object('id',registration.id,'status',registration.status,'expectedWarrantyEndsOn',
+    public.expected_warranty_ends_on(registration),'proofPath',registration.proof_path);
 END;
 $$;
 
 CREATE OR REPLACE FUNCTION public.bizflow_app_product_list(p_account_key uuid,p_phone text)
-RETURNS jsonb LANGUAGE sql STABLE SET search_path='' AS $$
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
   SELECT COALESCE(jsonb_agg(jsonb_build_object('id',r.id,'source',r.source,'kind',r.kind,'productName',r.product_name,
     'needsConnection',COALESCE(k.needs_connection,false),'status',r.status,
     'purchaseDate',CASE WHEN r.source='order' THEN COALESCE(i.date,i.created_at::date) ELSE r.purchase_date END,
     'warrantyEndsOn',CASE WHEN r.source='order' THEN line.warranty_ends_on WHEN r.status='confirmed' THEN r.warranty_ends_on
-      ELSE public.bizflow_add_months_clamped(r.purchase_date,k.warranty_months) END,
+      ELSE public.expected_warranty_ends_on(r) END,
     'invoiceNumber',i.invoice_number::text,'channel',r.channel) ORDER BY r.created_at DESC,r.id),'[]'::jsonb)
   FROM public.app_product_registrations r LEFT JOIN public.app_product_kinds k ON k.kind=r.kind
     LEFT JOIN public.invoices i ON i.id=r.invoice_id LEFT JOIN public.app_order_claims c ON c.invoice_id=i.id
@@ -367,8 +424,8 @@ REVOKE ALL ON FUNCTION public.bizflow_app_order_dispute(text,uuid,text) FROM PUB
 GRANT EXECUTE ON FUNCTION public.bizflow_app_order_dispute(text,uuid,text) TO service_role;
 REVOKE ALL ON FUNCTION public.bizflow_app_product_confirm(uuid,text,text,integer[]) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.bizflow_app_product_confirm(uuid,text,text,integer[]) TO service_role;
-REVOKE ALL ON FUNCTION public.bizflow_app_product_manual(uuid,text,text,text,date,text,text,text) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.bizflow_app_product_manual(uuid,text,text,text,date,text,text,text) TO service_role;
+REVOKE ALL ON FUNCTION public.bizflow_app_product_manual(uuid,text,text,text,date,text,text,text,uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.bizflow_app_product_manual(uuid,text,text,text,date,text,text,text,uuid) TO service_role;
 REVOKE ALL ON FUNCTION public.bizflow_app_product_list(uuid,text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.bizflow_app_product_list(uuid,text) TO service_role;
 REVOKE ALL ON FUNCTION public.bizflow_app_product_kinds() FROM PUBLIC, anon, authenticated;

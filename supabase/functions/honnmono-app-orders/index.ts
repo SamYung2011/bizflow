@@ -108,11 +108,11 @@ export async function handler(request: Request) {
       });
       return error ? reply({ error: "product confirmation failed" }, 502) : reply(data);
     }
-    if (body.action === "products-manual" && typeof body.kind === "string" && body.kind.trim()
-        && typeof body.purchasePhone === "string" && e164.test(body.purchasePhone)
-        && ["online","event","dealer","other"].includes(body.channel)
-        && (body.purchaseDate == null || /^\d{4}-\d{2}-\d{2}$/.test(body.purchaseDate))
-        && (body.orderRef == null || (typeof body.orderRef === "string" && body.orderRef.length <= 64))) {
+    if (body.action === "products-manual" && typeof body.submissionId === "string"
+        && typeof body.kind === "string" && typeof body.purchasePhone === "string" && typeof body.channel === "string"
+        && (body.purchaseDate == null || typeof body.purchaseDate === "string")
+        && (body.orderRef == null || typeof body.orderRef === "string")
+        && (body.proof == null || (typeof body.proof.mime === "string" && typeof body.proof.data === "string"))) {
       const bucket = supabase.storage.from("app-product-proofs");
       let path: string | null = null;
       if (body.proof) {
@@ -125,16 +125,23 @@ export async function handler(request: Request) {
       let keep = false;
       try {
         const { data, error } = await supabase.rpc("bizflow_app_product_manual", {
-          p_account_key: body.accountKey, p_phone: body.phone, p_kind: body.kind,
+          p_account_key: body.accountKey, p_phone: body.phone, p_kind: body.kind, p_submission_id: body.submissionId,
           p_purchase_phone: body.purchasePhone, p_purchase_date: body.purchaseDate ?? null,
           p_channel: body.channel, p_order_ref: body.orderRef ?? null, p_proof_path: path,
         });
-        keep = !error && !!data?.id;
-        return error ? reply({ error: "registration failed" }, 502) : reply(data);
+        if (error) return reply({ error: "registration failed" }, 502);
+        if (!data?.id) return reply(data);
+        const { proofPath, ...registration } = data;
+        keep = proofPath === path;
+        return reply(registration);
       } finally {
         if (path && !keep) {
-          const removed = await bucket.remove([path]);
-          if (removed.error) throw new Error("Proof cleanup failed");
+          try {
+            const { error } = await bucket.remove([path]);
+            if (error) console.warn("product_proof_cleanup_failed");
+          } catch {
+            console.warn("product_proof_cleanup_failed");
+          }
         }
       }
     }
