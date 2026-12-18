@@ -23,7 +23,7 @@ function check(name, fn) { fn(); console.log("ok "+(++passed)+" - "+name); }
 try {
   pg.sql("CREATE SCHEMA storage; CREATE TABLE storage.buckets(id text PRIMARY KEY,name text,public boolean); CREATE TABLE storage.objects(bucket_id text,name text); ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY; GRANT USAGE ON SCHEMA storage TO authenticated; GRANT SELECT ON storage.objects TO authenticated;");
   // The isolated schema has plain roles. Model Supabase service-role reads and RLS bypass for both invoker RPCs.
-  pg.sql("ALTER ROLE service_role BYPASSRLS; GRANT SELECT ON products,invoices,warranty_renewals TO service_role;");
+  pg.sql("ALTER ROLE service_role BYPASSRLS; GRANT SELECT ON products,invoices,warranty_renewals TO service_role; GRANT UPDATE ON invoices TO service_role;");
   pg.sql(old);
   pg.sql("INSERT INTO products(id,name,warranty_months) VALUES ('c8048136-fd03-4577-9875-fcc4cd948913','DC Adaptor',12)");
   const charger = "11feeec0-f7d2-4d01-a99f-fc5cb6e4657c", magcar = "c41c2011-cba0-4580-b6ce-597874a9f38d";
@@ -61,13 +61,14 @@ try {
     assert.deepEqual(confirm(b,"A"),[]); assert.deepEqual(list(b),[]);
     assert.equal(pg.sql("SELECT count(*) FROM app_product_registrations WHERE status='removed'"),"1");
   });
-  check("charger and Magcar 3 are classified; manual choices exclude chargers and keep P023 without a duration", () => {
+  check("charger and Magcar 3 are classified; manual choices exclude chargers and cover P023 for one year", () => {
     assert.equal(pg.sql("SELECT name_zh_hant,name_zh_hans,name_en,warranty_months,needs_connection,active FROM app_product_kinds WHERE kind='charger'"),
       "家用充電樁|家用充电桩|Home charger|24|f|f");
     assert.equal(pg.sql("SELECT app_product_kind FROM products WHERE id='"+charger+"'"), "charger");
     assert.equal(pg.sql("SELECT app_product_kind FROM products WHERE id='"+magcar+"'"), "magcar_3");
     assert.equal(pg.sql("SELECT warranty_months FROM app_product_kinds WHERE kind='magcar_3'"), "12");
-    assert.equal(pg.sql("SELECT warranty_months IS NULL FROM app_product_kinds WHERE kind='p023'"), "t");
+    const pump = json("bizflow_app_product_manual("+b+","+phone+",'p023',"+phone+",'2026-01-31','online','pump',null,'"+randomUUID()+"')");
+    assert.equal(pump.expectedWarrantyEndsOn, "2027-01-31");
     assert.equal(pg.sql("SELECT app_product_kind IS NULL FROM products WHERE name='Magcar 2.0'"), "t");
   });
   const submission = randomUUID();
@@ -125,6 +126,26 @@ try {
     assert.deepEqual(registered.registered, [1]);
     pg.sql("DELETE FROM invoices WHERE id='deleted-test'");
     assert.equal(pg.sql("SELECT count(*) FROM app_product_registrations WHERE source='order' AND status='removed' AND invoice_id IS NULL AND line_position=1"), "1");
+  });
+  check("my products claims fresh paid invoices and returns each unregistered product line once", () => {
+    const before = orders(b,5);
+    const activate = migration("135_app_my_products.sql");
+    pg.sql(activate); pg.sql(activate);
+    assert.deepEqual(orders(b,5),before);
+    pg.sql("INSERT INTO invoices(id,invoice_number,date,status,items,app_order_phone) SELECT 'Q4','91001',date,status,items,app_order_phone FROM invoices WHERE id='A'");
+    const myProducts = () => JSON.parse(pg.sql("SET ROLE service_role; SELECT bizflow_app_my_products("+b+","+phone+",5)"));
+    const fresh=myProducts();
+    assert.deepEqual(fresh.newPurchases.filter(x=>x.invoiceId==="Q4").map(x=>[x.name,x.position]),[["DC Adaptor",1]]);
+    assert.equal(pg.sql("SELECT account_key FROM app_order_claims WHERE invoice_id='Q4'"),b.slice(1,-1));
+    assert.deepEqual(confirm(b,"Q4",[1]),[1]);
+    const saved=myProducts();
+    assert.ok(!saved.newPurchases.some(x=>x.invoiceId==="Q4"));
+    assert.equal(saved.items.find(x=>x.invoiceId==="Q4").invoiceNumber,"91001");
+    assert.ok(saved.items.some(x=>x.source==="manual" && x.invoiceId===null && x.orderRef==="manual-A"));
+    for (const role of ["anon","authenticated"]) {
+      for (const fn of ["bizflow_app_my_products("+b+","+phone+",5)","bizflow_app_line_registered('Q4',1)"])
+        assert.throws(()=>pg.sql("SET ROLE "+role+"; SELECT "+fn),/permission denied/);
+    }
   });
   console.log("PRODUCT_REGISTRATION_PG="+passed+"/"+passed);
 } finally { pg.close(); }

@@ -94,11 +94,11 @@ export async function handler(request: Request) {
       });
       return error ? reply({ error: "order lookup failed" }, 502) : reply({ items: data });
     }
-    if (body.action === "products") {
-      const { data, error } = await supabase.rpc("bizflow_app_product_list", {
-        p_account_key: body.accountKey, p_phone: body.phone,
+    if (body.action === "products" && Number.isSafeInteger(body.verifiedAt) && body.verifiedAt > 0) {
+      const { data, error } = await supabase.rpc("bizflow_app_my_products", {
+        p_account_key: body.accountKey, p_phone: body.phone, p_verified_at: body.verifiedAt,
       });
-      return error ? reply({ error: "product lookup failed" }, 502) : reply({ items: data });
+      return error ? reply({ error: "product lookup failed" }, 502) : reply(data);
     }
     if (body.action === "products-confirm" && validInvoiceId(body.invoiceId)
         && Array.isArray(body.positions) && body.positions.length >= 1 && body.positions.length <= 50

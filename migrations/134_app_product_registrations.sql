@@ -20,7 +20,7 @@ VALUES
   ('ac_adaptor','GBT–Type 2 AC 轉插','GBT–Type 2 AC 转接器','GBT–Type 2 AC Adaptor',12,false,3,true),
   ('d09','AI Camera D09','AI Camera D09','AI Camera D09',12,true,4,true),
   ('magcar_3','Magcar 3','Magcar 3','Magcar 3',12,false,5,true),
-  ('p023','P023 極速充氣泵','P023 极速充气泵','P023 Fast Air Pump',NULL,false,6,true),
+  ('p023','P023 極速充氣泵','P023 极速充气泵','P023 Fast Air Pump',12,false,6,true),
   ('cable','充電線','充电线','Charging cable',12,false,7,false),
   ('charger','家用充電樁','家用充电桩','Home charger',24,false,8,false)
 ON CONFLICT (kind) DO NOTHING;

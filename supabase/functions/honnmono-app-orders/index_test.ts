@@ -39,7 +39,7 @@ async function check(action: string, payload: object, result: unknown, expected:
     const reply = await send(token);
     assert.equal(reply.status,fail ? 502 : 200);
     if (!fail) assert.deepEqual(await reply.json(),expected);
-    const names: Record<string,string> = {"product-kinds":"product_kinds","products":"product_list","products-confirm":"product_confirm","products-manual":"product_manual"};
+    const names: Record<string,string> = {"product-kinds":"product_kinds","products":"my_products","products-confirm":"product_confirm","products-manual":"product_manual"};
     assert.equal(calls.filter(c=>c.url.endsWith("/bizflow_app_"+names[action])).length,1);
     return calls;
   } finally { globalThis.fetch = original; }
@@ -47,8 +47,9 @@ async function check(action: string, payload: object, result: unknown, expected:
 
 Deno.test("kinds accepts no user identity", async () => { await check("product-kinds",{},[],{kinds:[]}); });
 Deno.test("list forwards the verified account", async () => {
-  const calls = await check("products",account,[],{items:[]});
-  assert.deepEqual(calls[0].body,{p_account_key:account.accountKey,p_phone:account.phone});
+  const result = {items:[],newPurchases:[{invoiceId:"A",position:2}]};
+  const calls = await check("products",{...account,verifiedAt:1234},result,result);
+  assert.deepEqual(calls[0].body,{p_account_key:account.accountKey,p_phone:account.phone,p_verified_at:1234});
 });
 Deno.test("confirm forwards selected lines", async () => {
   const calls = await check("products-confirm",{...account,invoiceId:"A",positions:[2]},{registered:[2]},{registered:[2]});
