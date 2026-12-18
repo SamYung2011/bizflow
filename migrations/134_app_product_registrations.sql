@@ -24,7 +24,6 @@ VALUES
   ('cable','充電線','充电线','Charging cable',12,false,7,false),
   ('charger','家用充電樁','家用充电桩','Home charger',24,false,8,false)
 ON CONFLICT (kind) DO NOTHING;
-UPDATE public.app_product_kinds SET warranty_months=12 WHERE kind='magcar_3' AND warranty_months IS NULL;
 
 ALTER TABLE public.products ADD COLUMN IF NOT EXISTS app_product_kind text REFERENCES public.app_product_kinds(kind);
 UPDATE public.products AS product SET app_product_kind = mapping.kind
@@ -159,7 +158,7 @@ WHERE product.id = mapping.id AND product.app_product_kind IS DISTINCT FROM mapp
 
 CREATE TABLE IF NOT EXISTS public.app_product_registrations (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  account_key uuid NOT NULL, account_phone text NOT NULL,
+  account_key uuid NOT NULL, account_phone text NOT NULL, submission_id uuid,
   source text NOT NULL CHECK (source IN ('order','manual')),
   invoice_id text REFERENCES public.invoices(id) ON DELETE SET NULL,
   line_position integer,
@@ -172,7 +171,6 @@ CREATE TABLE IF NOT EXISTS public.app_product_registrations (
   CHECK (source <> 'order' OR (line_position IS NOT NULL AND (invoice_id IS NOT NULL OR status = 'removed'))),
   CHECK (source <> 'manual' OR status <> 'confirmed' OR warranty_ends_on IS NOT NULL)
 );
-ALTER TABLE public.app_product_registrations ADD COLUMN IF NOT EXISTS submission_id uuid;
 CREATE UNIQUE INDEX IF NOT EXISTS app_registration_submission
   ON public.app_product_registrations(account_key,submission_id);
 
@@ -183,7 +181,7 @@ RETURNS date LANGUAGE sql STABLE SET search_path='' AS $$
 $$;
 REVOKE ALL ON FUNCTION public.expected_warranty_ends_on(public.app_product_registrations)
   FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.expected_warranty_ends_on(public.app_product_registrations) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.expected_warranty_ends_on(public.app_product_registrations) TO authenticated, service_role;
 
 -- Preserve the registration audit trail if the underlying invoice is deleted.
 CREATE OR REPLACE FUNCTION public.bizflow_registration_invoice_removed() RETURNS trigger
@@ -360,16 +358,14 @@ RETURNS jsonb LANGUAGE sql SET search_path='' AS $$
   ) SELECT jsonb_build_object('registered',COALESCE(jsonb_agg(line_position ORDER BY line_position),'[]'::jsonb)) FROM inserted;
 $$;
 
-DROP FUNCTION IF EXISTS public.bizflow_app_product_manual(uuid,text,text,text,date,text,text,text);
 CREATE OR REPLACE FUNCTION public.bizflow_app_product_manual(
   p_account_key uuid,p_phone text,p_kind text,p_purchase_phone text,p_purchase_date date,
   p_channel text,p_order_ref text,p_proof_path text,p_submission_id uuid)
-RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+RETURNS jsonb LANGUAGE plpgsql SET search_path='' AS $$
 DECLARE
   category public.app_product_kinds%ROWTYPE;
   registration public.app_product_registrations%ROWTYPE;
 BEGIN
-  IF p_submission_id IS NULL THEN RAISE EXCEPTION 'submission id required' USING ERRCODE='22023'; END IF;
   SELECT * INTO registration FROM public.app_product_registrations
     WHERE account_key=p_account_key AND submission_id=p_submission_id;
   IF NOT FOUND THEN
@@ -395,7 +391,7 @@ END;
 $$;
 
 CREATE OR REPLACE FUNCTION public.bizflow_app_product_list(p_account_key uuid,p_phone text)
-RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
+RETURNS jsonb LANGUAGE sql STABLE SET search_path='' AS $$
   SELECT COALESCE(jsonb_agg(jsonb_build_object('id',r.id,'source',r.source,'kind',r.kind,'productName',r.product_name,
     'needsConnection',COALESCE(k.needs_connection,false),'status',r.status,
     'purchaseDate',CASE WHEN r.source='order' THEN COALESCE(i.date,i.created_at::date) ELSE r.purchase_date END,

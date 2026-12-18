@@ -83,8 +83,14 @@ Deno.test("retry discards only the newly uploaded duplicate receipt", async () =
   assert.notEqual(newPath,"original.pdf");
 });
 Deno.test("cleanup failure preserves the original conflict or invalid kind", async () => {
-  for (const result of [{conflict:true}, {error:"invalid_kind"}]) {
-    const calls = await check("products-manual", manual, result, result, false, true);
-    assert.equal(calls[2].method,"DELETE");
-  }
+  const warnings: unknown[][] = [];
+  const warn = console.warn;
+  console.warn = (...args) => { warnings.push(args); };
+  try {
+    for (const result of [{conflict:true}, {error:"invalid_kind"}]) {
+      const calls = await check("products-manual", manual, result, result, false, true);
+      assert.equal(calls[2].method,"DELETE");
+      assert.deepEqual(warnings.splice(0), [["product_proof_cleanup_failed"]]);
+    }
+  } finally { console.warn = warn; }
 });

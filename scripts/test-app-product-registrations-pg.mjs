@@ -22,6 +22,8 @@ function check(name, fn) { fn(); console.log("ok "+(++passed)+" - "+name); }
 
 try {
   pg.sql("CREATE SCHEMA storage; CREATE TABLE storage.buckets(id text PRIMARY KEY,name text,public boolean); CREATE TABLE storage.objects(bucket_id text,name text); ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY; GRANT USAGE ON SCHEMA storage TO authenticated; GRANT SELECT ON storage.objects TO authenticated;");
+  // The isolated schema has plain roles. Model Supabase service-role reads and RLS bypass for both invoker RPCs.
+  pg.sql("ALTER ROLE service_role BYPASSRLS; GRANT SELECT ON products,invoices,warranty_renewals TO service_role;");
   pg.sql(old);
   pg.sql("INSERT INTO products(id,name,warranty_months) VALUES ('c8048136-fd03-4577-9875-fcc4cd948913','DC Adaptor',12)");
   const charger = "11feeec0-f7d2-4d01-a99f-fc5cb6e4657c", magcar = "c41c2011-cba0-4580-b6ce-597874a9f38d";
@@ -83,7 +85,7 @@ try {
     assert.equal(pg.asUser("SELECT r.expected_warranty_ends_on FROM app_product_registrations r WHERE id='"+reg.id+"'"),reg.expectedWarrantyEndsOn);
     assert.equal(JSON.parse(pg.sql("SET ROLE service_role; SELECT bizflow_app_product_list("+a+","+phone+")"))[0].warrantyEndsOn,reg.expectedWarrantyEndsOn);
     for (const role of ["authenticated","anon","service_role"]) {
-      assert.equal(pg.sql("SELECT has_function_privilege('"+role+"','public.expected_warranty_ends_on(public.app_product_registrations)','execute')"),role === "authenticated" ? "t" : "f");
+      assert.equal(pg.sql("SELECT has_function_privilege('"+role+"','public.expected_warranty_ends_on(public.app_product_registrations)','execute')"),role === "anon" ? "f" : "t");
     }
   });
   pg.sql("INSERT INTO storage.objects VALUES('app-product-proofs','private.jpg')");
@@ -110,6 +112,7 @@ try {
       "public.bizflow_app_product_manual(uuid,text,text,text,date,text,text,text,uuid)",
     ];
     for (const signature of functions) {
+      assert.equal(pg.sql("SELECT prosecdef FROM pg_proc WHERE oid='"+signature+"'::regprocedure"), "f");
       for (const role of ["authenticated","anon","service_role"]) {
         assert.equal(pg.sql("SELECT has_function_privilege('"+role+"','"+signature+"','execute')"), role === "service_role" ? "t" : "f");
       }

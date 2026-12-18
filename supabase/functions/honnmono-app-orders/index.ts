@@ -108,7 +108,7 @@ export async function handler(request: Request) {
       });
       return error ? reply({ error: "product confirmation failed" }, 502) : reply(data);
     }
-    if (body.action === "products-manual" && typeof body.submissionId === "string"
+    if (body.action === "products-manual"
         && typeof body.kind === "string" && typeof body.purchasePhone === "string" && typeof body.channel === "string"
         && (body.purchaseDate == null || typeof body.purchaseDate === "string")
         && (body.orderRef == null || typeof body.orderRef === "string")
@@ -138,7 +138,7 @@ export async function handler(request: Request) {
         if (path && !keep) {
           try {
             const { error } = await bucket.remove([path]);
-            if (error) console.warn("product_proof_cleanup_failed");
+            if (error) throw error;
           } catch {
             console.warn("product_proof_cleanup_failed");
           }
