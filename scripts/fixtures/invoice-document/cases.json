@@ -1,0 +1,75 @@
+[
+  {
+    "name": "fees",
+    "invoice": {
+      "id": "fees",
+      "invoice_number": 1525,
+      "date": "2026-12-18",
+      "items": [
+        {
+          "name": "DC Adaptor",
+          "qty": 2,
+          "price": 150
+        },
+        {
+          "name": "Shipping",
+          "price": 30
+        },
+        {
+          "name": "優惠折扣",
+          "price": -10
+        }
+      ],
+      "total": 320
+    },
+    "customer": {
+      "name": "Sample & Co.",
+      "phone": "+852 5555 0100",
+      "email": "sample@example.test",
+      "address": "Fixture Street",
+      "car_make": "Test",
+      "car_model": "Model"
+    }
+  },
+  {
+    "name": "plain",
+    "invoice": {
+      "id": "plain",
+      "invoice_number": 17,
+      "date": "2026-12-18",
+      "items": [
+        {
+          "name": "DC Adaptor",
+          "qty": 2,
+          "price": 150
+        }
+      ],
+      "total": 300
+    },
+    "customer": {
+      "name": "Sample & Co.",
+      "phone": "+852 5555 0100",
+      "email": "sample@example.test",
+      "address": "Fixture Street",
+      "car_make": "Test",
+      "car_model": "Model"
+    }
+  },
+  {
+    "name": "uuid",
+    "invoice": {
+      "id": "uuid",
+      "invoice_number": "c56a4180-65aa-42ec-a945-5fd21dec0538",
+      "date": "2026-12-18",
+      "items": [
+        {
+          "name": "DC Adaptor",
+          "qty": 2,
+          "price": 150
+        }
+      ],
+      "total": 300
+    },
+    "customer": null
+  }
+]

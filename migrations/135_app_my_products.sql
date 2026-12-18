@@ -98,5 +98,26 @@ GRANT EXECUTE ON FUNCTION public.bizflow_app_line_registered(text,integer) TO se
 REVOKE ALL ON FUNCTION public.bizflow_app_my_products(uuid,text,bigint) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.bizflow_app_my_products(uuid,text,bigint) TO service_role;
 
+CREATE OR REPLACE FUNCTION public.bizflow_app_invoice_owned(p_account_key uuid, p_phone text, p_invoice_id text)
+RETURNS boolean LANGUAGE sql STABLE SET search_path = '' AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.invoices i JOIN public.app_order_claims c ON c.invoice_id = i.id
+    WHERE i.id = p_invoice_id AND i.status = 'Paid' AND i.app_order_phone = p_phone
+      AND c.account_key = p_account_key AND c.matched_phone = p_phone AND c.disputed_at IS NULL
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION public.bizflow_app_invoice_document(p_account_key uuid, p_phone text, p_invoice_id text)
+RETURNS jsonb LANGUAGE sql STABLE SET search_path = '' AS $$
+  SELECT jsonb_build_object('invoice', to_jsonb(i), 'customer', to_jsonb(c))
+  FROM public.invoices i LEFT JOIN public.customers c ON c.id = i.customer_id
+  WHERE i.id = p_invoice_id AND public.bizflow_app_invoice_owned(p_account_key, p_phone, i.id);
+$$;
+
+REVOKE ALL ON FUNCTION public.bizflow_app_invoice_owned(uuid,text,text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.bizflow_app_invoice_owned(uuid,text,text) TO service_role;
+REVOKE ALL ON FUNCTION public.bizflow_app_invoice_document(uuid,text,text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.bizflow_app_invoice_document(uuid,text,text) TO service_role;
+
 NOTIFY pgrst, 'reload schema';
 COMMIT;

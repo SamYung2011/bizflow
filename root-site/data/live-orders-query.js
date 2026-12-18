@@ -1,3 +1,4 @@
+import { displayInvoiceNumber, invoiceFees, productItems } from "../../supabase/functions/_shared/invoice-document/invoice-document.js";
 import { sessionReadContext, assertReadContextCurrent, isReadContextCurrent, readScopedQueryCache, writeScopedQueryCache } from "./live-read-scope.js";
 import { getSession, getSupabaseClient, TRANSIENT_AUTH_RESET_EVENT } from "./auth.js";
 import { asArray, asNumber, asText, formatDate, formatDateTime, formatTime } from "./live-snapshot-utils.js";
@@ -20,7 +21,6 @@ const ORDER_SOURCES = Object.freeze(["Framer", "Broadway", "Online Store", "Manu
 const ORDER_REVENUE_RANGES = new Set(["thisMonth", "lastMonth", "3m", "12m", "year", "all"]);
 const ORDER_SORTS = new Set(["newest", "oldest", "amount_desc", "amount_asc"]);
 const SHIPPING_FILTERS = new Set(["all", "pending", "in_transit", "exception", "delivered"]);
-const FEE_PATTERN = /運費|郵費|shipping|freight|押金|deposit|優惠|折扣|discount|手續費|service/i;
 const NETWORK_REQUESTS = new Map();
 const REVENUE_REQUESTS = new Map();
 let activeQuery = null;
@@ -85,38 +85,6 @@ function dcInvoiceNumber(invoiceNumber, id) {
   const raw = String(invoiceNumber || id || "");
   const stripped = raw.replace(/^DC/i, "");
   return `DC${/^\d+$/.test(stripped) ? stripped.padStart(5, "0") : stripped}`;
-}
-
-function displayInvoiceNumber(invoiceNumber, id) {
-  return `#${invoiceNumber ?? asText(id).slice(0, 8)}`;
-}
-
-function normalizedItems(value) {
-  return asArray(value).map((item, index) => ({
-    id: item?.id ?? `line-${index + 1}`,
-    name: asText(item?.name),
-    quantity: asNumber(item?.qty, 1),
-    price: asNumber(item?.price),
-    productId: item?.product_id ?? null,
-    warehouseId: item?.warehouse_id ?? null,
-    warrantyMonths: item?.warranty_months ?? null,
-    imeiCode: asText(item?.imei_code)
-  }));
-}
-
-function productItems(value) {
-  return normalizedItems(value).filter((item) => item.name && !FEE_PATTERN.test(item.name));
-}
-
-function invoiceFees(value) {
-  const items = normalizedItems(value);
-  const sum = (pattern) => items.filter((item) => pattern.test(item.name)).reduce((total, item) => total + item.price, 0);
-  return {
-    shipping: sum(/運費|郵費|shipping|freight/i),
-    deposit: sum(/押金|deposit/i),
-    discount: sum(/優惠|折扣|discount/i),
-    service: sum(/手續費|service/i)
-  };
 }
 
 function mapListRow(row) {
@@ -350,7 +318,7 @@ export async function invalidateOrderQueriesAfterWrite(invoice = null, { deleted
   if (activeQuery) backgroundRefresh(context, activeQuery, "write-refresh");
 }
 
-function mapDetail(invoice, customer, salesperson, events, devices) {
+export function mapDetail(invoice, customer, salesperson, events, devices) {
   const items = productItems(invoice.items);
   const first = items[0] || { name: "—", quantity: 1 };
   const order = {

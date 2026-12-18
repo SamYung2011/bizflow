@@ -1,5 +1,8 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
+import { Buffer } from "node:buffer";
+import { buildInvoiceDocument, printableInvoice, invoiceNumber } from "../_shared/invoice-document/invoice-document.js";
+
 const env = (name: string) => Deno.env.get(name)?.trim() ?? "";
 const secret = env("HONNMONO_PHONE_RELAY_TOKEN");
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -144,6 +147,25 @@ export async function handler(request: Request) {
           }
         }
       }
+    }
+    if (body.action === "invoice-pdf" && validInvoiceId(body.invoiceId)) {
+      const { data, error } = await supabase.rpc("bizflow_app_invoice_document", {
+        p_account_key: body.accountKey, p_phone: body.phone, p_invoice_id: body.invoiceId,
+      });
+      if (error) return reply({ error: "invoice lookup failed" }, 502);
+      if (!data) return reply({ found: false });
+      const order = printableInvoice(data.invoice, data.customer);
+      const form = new FormData();
+      form.append("files", new Blob([buildInvoiceDocument(order)], { type: "text/html" }), "index.html");
+      form.append("preferCssPageSize", "true");
+      form.append("printBackground", "true");
+      form.append("waitDelay", "500ms");
+      const url = new URL("/forms/chromium/convert/html", env("INVOICE_PDF_RENDER_URL"));
+      const result = await fetch(url, { method: "POST", body: form });
+      if (!result.ok) return reply({ error: "invoice render failed" }, 502);
+      const number = "DC" + invoiceNumber(order);
+      return reply({ found: true, invoiceNumber: number, fileName: number + ".pdf",
+        pdf: Buffer.from(await result.arrayBuffer()).toString("base64") });
     }
     if (body.action === "dispute" && validInvoiceId(body.invoiceId)) {
       const { data, error } = await supabase.rpc("bizflow_app_order_dispute", {

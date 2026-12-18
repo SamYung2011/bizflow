@@ -95,3 +95,38 @@ Deno.test("cleanup failure preserves the original conflict or invalid kind", asy
     }
   } finally { console.warn = warn; }
 });
+
+Deno.test("invoice PDF authorizes before lookup and preserves the rendered attachment bytes", async () => {
+  const original = globalThis.fetch;
+  const bytes = Buffer.concat([Buffer.from("%PDF-"), Buffer.from(Array.from({length:256}, (_, i) => i))]);
+  const customer = { name: "Invoice Fixture" };
+  const invoice = { id: "fixture", invoice_number: 1525, items: [{ name:"Shipping", price:20 }] };
+  let found = false, status = 200, renders = 0, lookups = 0;
+  Deno.env.set("INVOICE_PDF_RENDER_URL","http://render.test:3000");
+  globalThis.fetch = async (input, init) => {
+    const req = new Request(input,init);
+    if (req.url === "https://example.test/rest/v1/rpc/bizflow_app_invoice_document") {
+      lookups++;
+      assert.deepEqual(await req.json(), {p_account_key:account.accountKey,p_phone:account.phone,p_invoice_id:"fixture"});
+      return Response.json(found ? {invoice,customer} : null);
+    }
+    assert.equal(req.url,"http://render.test:3000/forms/chromium/convert/html");
+    renders++;
+    const form = await req.formData(), file = form.get("files") as File;
+    assert.equal(file.name,"index.html"); const html = await file.text();
+    for (const value of ["01525","Invoice Fixture",'data-print-fee="shipping"',"receipt-page"]) assert.ok(html.includes(value));
+    assert.deepEqual(["preferCssPageSize","printBackground","waitDelay"].map(k=>form.get(k)),["true","true","500ms"]);
+    return new Response(bytes, {status});
+  };
+  const send = (t: string) => handler(new Request("https://offline.test", {method:"POST", headers:{"x-honnmono-phone-token":t},
+    body:JSON.stringify({...account,action:"invoice-pdf",invoiceId:"fixture"})}));
+  try {
+    assert.equal((await send("invalid")).status,401); assert.equal(lookups,0);
+    assert.deepEqual(await (await send(token)).json(),{found:false}); assert.equal(renders,0);
+    found = true;
+    const result = await (await send(token)).json();
+    assert.equal(result.fileName,"DC01525.pdf"); assert.equal(result.invoiceNumber,"DC01525");
+    assert.deepEqual(Buffer.from(result.pdf,"base64"),bytes);
+    status=500; assert.equal((await send(token)).status,502); assert.equal(renders,2);
+  } finally { globalThis.fetch = original; }
+});

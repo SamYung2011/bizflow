@@ -1,18 +1,14 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import vm from "node:vm";
+import { mapDetail as map } from "../root-site/data/live-orders-query.js";
 import { gzipSync } from "node:zlib";
 import { performance } from "node:perf_hooks";
 import { createBoundedReadPg } from "./test-support/bounded-read-pg.mjs";
-import * as utils from "../root-site/data/live-snapshot-utils.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const pg = createBoundedReadPg(root);
 const migration = readFileSync(new URL("../migrations/121_bizflow_order_detail.sql", import.meta.url), "utf8");
-const querySource = readFileSync(new URL("../root-site/data/live-orders-query.js", import.meta.url), "utf8");
-const source = querySource.replace(/import\s+\{[^}]+\}\s+from\s+["'][^"']+["'];/g, "").replace(/^export /gm, "");
-const map = vm.runInNewContext(`${source}; mapDetail`, { ...utils });
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const policies = () => pg.sql("SELECT md5(string_agg(row_to_json(p)::text, '' ORDER BY schemaname,tablename,policyname)) FROM pg_policies p;");
 const read = (sql, user) => JSON.parse(pg.asUser(sql, user) || "null");

@@ -23,7 +23,7 @@ function check(name, fn) { fn(); console.log("ok "+(++passed)+" - "+name); }
 try {
   pg.sql("CREATE SCHEMA storage; CREATE TABLE storage.buckets(id text PRIMARY KEY,name text,public boolean); CREATE TABLE storage.objects(bucket_id text,name text); ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY; GRANT USAGE ON SCHEMA storage TO authenticated; GRANT SELECT ON storage.objects TO authenticated;");
   // The isolated schema has plain roles. Model Supabase service-role reads and RLS bypass for both invoker RPCs.
-  pg.sql("ALTER ROLE service_role BYPASSRLS; GRANT SELECT ON products,invoices,warranty_renewals TO service_role; GRANT UPDATE ON invoices TO service_role;");
+  pg.sql("ALTER ROLE service_role BYPASSRLS; GRANT SELECT ON products,invoices,customers,warranty_renewals TO service_role; GRANT UPDATE ON invoices TO service_role;");
   pg.sql(old);
   pg.sql("INSERT INTO products(id,name,warranty_months) VALUES ('c8048136-fd03-4577-9875-fcc4cd948913','DC Adaptor',12)");
   const charger = "11feeec0-f7d2-4d01-a99f-fc5cb6e4657c", magcar = "c41c2011-cba0-4580-b6ce-597874a9f38d";
@@ -145,6 +145,20 @@ try {
     for (const role of ["anon","authenticated"]) {
       for (const fn of ["bizflow_app_my_products("+b+","+phone+",5)","bizflow_app_line_registered('Q4',1)"])
         assert.throws(()=>pg.sql("SET ROLE "+role+"; SELECT "+fn),/permission denied/);
+    }
+  });
+  check("invoice document requires a live paid claim with both phone numbers", () => {
+    const customer = randomUUID();
+    pg.sql("INSERT INTO customers (id,name) VALUES ('"+customer+"','Invoice fixture')");
+    pg.sql("UPDATE invoices SET customer_id='"+customer+"' WHERE id='Q4'");
+    const doc = (key, num, inv) => pg.sql("SET ROLE service_role; SELECT bizflow_app_invoice_document("+[key,num,"'"+inv+"'"].join(",")+")");
+    const row = JSON.parse(doc(b, phone, "Q4"));
+    assert.equal(row.invoice.id, "Q4"); assert.equal(row.customer.name,"Invoice fixture");
+    assert.equal(doc(a,phone,"Q4"),""); assert.equal(doc(b,phone,"B"),""); assert.equal(doc(b,phone,"A"),"");
+    pg.sql("UPDATE invoices SET app_order_phone='+85260000002' WHERE id='Q4'");
+    assert.equal(doc(b,phone,"Q4"),""); assert.equal(doc(b,"'+85260000002'","Q4"),"");
+    for (const role of ["anon","authenticated"]) for (const rpc of ["invoice_document","invoice_owned"]) {
+      assert.throws(()=>pg.sql("SET ROLE "+role+"; SELECT bizflow_app_"+rpc+"("+b+","+phone+",'Q4')"),/permission denied/);
     }
   });
   console.log("PRODUCT_REGISTRATION_PG="+passed+"/"+passed);
