@@ -91,6 +91,24 @@ export async function handler(request: Request) {
     if (typeof body.phone !== "string" || !e164.test(body.phone)) {
       return reply({ error: "invalid request" }, 400);
     }
+    if (["care-list", "care-submit", "care-stop"].includes(body.action)) {
+      const args: Record<string, unknown> = { p_account_key: body.accountKey, p_phone: body.phone };
+      if (body.action !== "care-list") {
+        if (typeof body.registrationId !== "string" || !uuid.test(body.registrationId)) return reply({ error: "invalid request" }, 400);
+        args.p_registration_id = body.registrationId;
+      }
+      if (body.action === "care-submit") {
+        const until = body.northboundUntil;
+        if (typeof body.optIn !== "boolean" || (until !== null && (typeof until !== "string" || !/^\d{4}-\d\d-\d\d$/.test(until)
+            || !Number.isFinite(Date.parse(until)) || new Date(until).toISOString().slice(0,10) !== until))) {
+          return reply({ error: "invalid request" }, 400);
+        }
+        args.p_opt_in = body.optIn;
+        args.p_northbound_until = until;
+      }
+      const { data, error } = await supabase.rpc("bizflow_app_" + body.action.replace("-", "_"), args);
+      return error ? reply({ error: "care unavailable" }, 502) : reply(data);
+    }
     if (body.action === "orders" && Number.isSafeInteger(body.verifiedAt) && body.verifiedAt > 0) {
       const { data, error } = await supabase.rpc("bizflow_app_order_list", {
         p_phone: body.phone, p_account_key: body.accountKey, p_verified_at: body.verifiedAt,

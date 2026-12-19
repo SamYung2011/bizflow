@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import "../../root-site/components/app-care-review.js"
+import React, { useState, useEffect, useMemo, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabaseClient.js'
 import { useAppContext } from '../context/AppContext.jsx'
@@ -17,6 +18,18 @@ import { normalizeAppOrderPhone } from '../../root-site/data/app-order-phone.js'
 // 多值字段拆分（與 App.jsx 內定義同步）
 const splitMulti = v => String(v || "").split(/\n+/).map(s => s.trim()).filter(Boolean)
 
+function CareReviews({ lang }) {
+  const mount = useRef(null)
+  useEffect(() => {
+    const block = document.createElement("app-care-review")
+    block.client = supabase
+    block.lang = lang
+    mount.current.append(block)
+    return () => block.remove()
+  }, [lang])
+  return <div ref={mount} />
+}
+
 export default function InvoicesView({
   // 共享數據 / 派生
   search, setSearch,
@@ -29,7 +42,7 @@ export default function InvoicesView({
   handleUpgradePhysical,
   Badge,
 }) {
-  const { t } = useT()
+  const { t, lang } = useT()
   const {
     invoices, setInvoices,
     customers,
@@ -500,6 +513,7 @@ export default function InvoicesView({
         </div>
 
         <ProductReviews />
+        <CareReviews lang={lang} />
         <AppOrderReviews onOpenInvoice={async (id) => {
           const { data, error } = await supabase.from("invoices").select("*").eq("id", id).single()
           if (error) toastError(t("無法載入 App 訂單資料"), { detail: error })

@@ -1,3 +1,4 @@
+import "../components/app-care-review.js";
 import { orderPageState, orderPageQuery } from "../data/page-query-state.js";
 import { renderAppOrderReports, renderProductReviews, handleProductReviewClick } from "../components/app-order-review.js";
 import { loadAppOrderReports, loadProductReviews, productProofUrl, reviewProduct } from "../data/live-app-orders.js";
@@ -415,6 +416,7 @@ export function renderOrders(helpers) {
     </header>
     ${renderDomainSegment(helpers)}
     ${state.tab === "list" ? renderAppOrderReports(appOrderReports, helpers) + renderProductReviews(productReviews, helpers) : ""}
+    ${state.tab === "list" && liveMode && !liveReadOnly ? `<app-care-review lang="${escapeHtml(lang)}"></app-care-review>` : ""}
     ${renderDomainContent(helpers)}
   </div>`;
 }

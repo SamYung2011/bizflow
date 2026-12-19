@@ -40,7 +40,7 @@ async function check(action: string, payload: object, result: unknown, expected:
     assert.equal(reply.status,fail ? 502 : 200);
     if (!fail) assert.deepEqual(await reply.json(),expected);
     const names: Record<string,string> = {"product-kinds":"product_kinds","products":"my_products","products-confirm":"product_confirm","products-manual":"product_manual"};
-    assert.equal(calls.filter(c=>c.url.endsWith("/bizflow_app_"+names[action])).length,1);
+    assert.equal(calls.filter(c=>c.url.endsWith("/bizflow_app_"+(names[action] ?? action.replace("-","_")))).length,1);
     return calls;
   } finally { globalThis.fetch = original; }
 }
@@ -130,3 +130,20 @@ Deno.test("invoice PDF authorizes before lookup and preserves the rendered attac
     status=500; assert.equal((await send(token)).status,502); assert.equal(renders,2);
   } finally { globalThis.fetch = original; }
 });
+
+for (const action of ["care-list","care-submit","care-stop"]) {
+  Deno.test(action + " forwards verified owner and applicable fields only", async () => {
+    const payload = { ...account, registrationId: manual.submissionId, optIn: true, northboundUntil: "2027-03-31" };
+    const result = action === "care-list" ? {items:[]} : {registrationId:payload.registrationId};
+    const calls = await check(action,payload,result,result);
+    const expected: Record<string,unknown> = {p_account_key:account.accountKey,p_phone:account.phone};
+    if (action !== "care-list") expected.p_registration_id = payload.registrationId;
+    if (action === "care-submit") Object.assign(expected,{p_opt_in:true,p_northbound_until:"2027-03-31"});
+    assert.deepEqual(calls[0].body,expected);
+  });
+  Deno.test(action + " rejects malformed input before RPC", async () => {
+    const payload = action === "care-list" ? {...account,phone:"bad"} : {...account,registrationId: action === "care-stop" ? "bad" : manual.submissionId,optIn:true,northboundUntil:"2027-02-29"};
+    const res = await handler(new Request("https://offline.test",{method:"POST",headers:{"x-honnmono-phone-token":token},body:JSON.stringify({action,...payload})}));
+    assert.equal(res.status,400);assert.deepEqual(await res.json(),{error:"invalid request"});
+  });
+}
