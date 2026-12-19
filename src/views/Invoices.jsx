@@ -513,12 +513,13 @@ export default function InvoicesView({
         </div>
 
         <ProductReviews />
-        <CareReviews lang={lang} />
         <AppOrderReviews onOpenInvoice={async (id) => {
           const { data, error } = await supabase.from("invoices").select("*").eq("id", id).single()
           if (error) toastError(t("無法載入 App 訂單資料"), { detail: error })
           else setEditingInvoice(data)
         }} />
+
+        <CareReviews lang={lang} />
 
         {/* 物流狀態 filter */}
         <div style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>

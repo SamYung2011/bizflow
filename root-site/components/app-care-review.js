@@ -41,7 +41,10 @@ class AppCareReview extends HTMLElement {
       const toggle = element("input"); toggle.type = "checkbox"; toggle.checked = this.joined;
       toggle.onchange = () => { this.joined = toggle.checked; this.refresh(); };
       const label = element("label"); label.append(toggle, this.t("joined"));
-      this.replaceChildren(element("h2",this.t("title")),element("p",this.t("instruction")),label,...rows.map(r=>this.form(r)));
+      const section=element("section");
+      section.className="orders-detail-card";
+      section.append(element("h2",this.t("title")),element("p",this.t("instruction")),label,...rows.map(r=>this.form(r)));
+      this.replaceChildren(section);
     } catch { if (version===this.version) this.replaceChildren(element("p",this.t("error"))); }
   }
   form(row) {
@@ -61,15 +64,23 @@ class AppCareReview extends HTMLElement {
     for(const value of ["first","annual","reactivation"]){const option=element("option",this.t(value));option.value=value;kind.append(option);}
     input("verified","date").value=row.care.northboundUntil || "";
     input("start","date");input("end","date");input("evidence","text");input("fee","text");input("note","text");
-    const update=()=>{controls.start.disabled=kind.value==="first";controls.end.disabled=kind.value==="first";controls.fee.disabled=kind.value!=="reactivation";};
-    kind.onchange=update;update();
+    const update=()=>{
+      const first=kind.value==="first";
+      controls.start.disabled=first;
+      controls.end.disabled=first;
+      if(first) controls.end.value=controls.verified.value;
+      controls.fee.disabled=kind.value!=="reactivation";
+    };
+    controls.verified.oninput=update;
+    kind.onchange=update;
+    update();
     const message=element("p");message.setAttribute("role","alert");
     for(const action of ["join","period","help"]){
-      const button=element("button",this.t(action));button.type="button";
+      const button=element("button",this.t(action));button.type="button";button.className="orders-secondary";
       button.onclick=async()=>{
         if(group.disabled)return;
         if(action==="period"){
-          const fields=[controls.evidence,...(kind.value==="first"?[controls.verified]:[controls.start,controls.end]),...(kind.value==="reactivation"?[controls.fee]:[])];
+          const fields=[controls.evidence,controls.verified,...(kind.value==="first"?[]:[controls.start,controls.end]),...(kind.value==="reactivation"?[controls.fee]:[])];
           for(const field of fields){if(!field.value.trim()){field.required=true;field.reportValidity();return;}}
         }
         group.disabled=true;
