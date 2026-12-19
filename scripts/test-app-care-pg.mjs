@@ -95,6 +95,14 @@ try {
     assert.equal(pg.asUser("SELECT count(*) FROM bizflow_app_care_queue(true)",denied),"0");
     assert.ok(Number(pg.asUser("SELECT count(*) FROM bizflow_app_care_queue(true)"))>=1);
     for(const s of ["UPDATE app_care_periods SET evidence='x'","DELETE FROM app_care_periods"])assert.throws(()=>pg.asUser(s),/permission denied/);
+    for (const grant of ["SELECT", "INSERT", "UPDATE", "DELETE"]) {
+      for (const table of ["app_care_enrollments", "app_care_submissions"]) {
+        assert.equal(pg.sql(`SELECT has_table_privilege('service_role','${table}','${grant}')`), "t");
+      }
+    }
+    for (const [grant, expected] of [["SELECT","t"], ["INSERT","t"], ["UPDATE","f"], ["DELETE","f"], ["TRUNCATE","f"]]) {
+      assert.equal(pg.sql(`SELECT has_table_privilege('service_role','app_care_periods','${grant}')`), expected);
+    }
   });
   test("legacy product fields and independent extended end",()=>{
     const item=JSON.parse(pg.sql("SET ROLE service_role; SELECT bizflow_app_product_list("+q(owner)+","+q(phone)+")")).find(i=>i.id===A);

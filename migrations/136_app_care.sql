@@ -40,10 +40,9 @@ ALTER TABLE public.app_care_submissions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.app_care_periods ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.app_care_enrollments, public.app_care_submissions, public.app_care_periods
   FROM PUBLIC, anon, authenticated, service_role;
-GRANT SELECT, INSERT, UPDATE ON public.app_care_enrollments TO service_role;
-GRANT SELECT, INSERT ON public.app_care_submissions TO service_role;
+GRANT ALL ON public.app_care_enrollments, public.app_care_submissions TO service_role;
 GRANT USAGE ON SEQUENCE public.app_care_submissions_id_seq TO service_role;
-GRANT SELECT ON public.app_care_periods TO service_role;
+GRANT SELECT, INSERT ON public.app_care_periods TO service_role;
 GRANT SELECT ON public.app_care_enrollments, public.app_care_submissions, public.app_care_periods TO authenticated;
 CREATE POLICY care_staff_read ON public.app_care_enrollments FOR SELECT TO authenticated USING (public.has_bizflow_main_access());
 CREATE POLICY care_staff_read ON public.app_care_submissions FOR SELECT TO authenticated USING (public.has_bizflow_main_access());
