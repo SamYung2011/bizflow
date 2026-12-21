@@ -14,7 +14,8 @@ export const KINDS = [
   ['inspection_cert', '驗車紙'],
   ['other', '其他文件'],
 ];
-export const KIND_LABELS = Object.fromEntries(KINDS);
+export const KIND_LABELS = { ...Object.fromEntries(KINDS), id_card: '香港身份證', driver_declaration: '司機聲明書' };
+export const SIDE_LABELS = { front: '正面', back: '反面', main: '正頁', supplement: '副頁（含內頁）' };
 export const STAGE_LABELS = Object.fromEntries(STAGES);
 export const TYPE_LABELS = { first: '首次申請', renewal: '續期', reapply: '重新申請' };
 export const RESULT_LABELS = { approved: '已批核', rejected: '未獲批准' };

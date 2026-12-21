@@ -4,14 +4,44 @@ import { getUserProfile } from '../src/lib/supportMock.js';
 const now = Date.UTC(2026, 9, 19, 4, 0);
 const user = { id: 801, nickname: 'Sophie Wong', email: 'sophie@example.test', phoneHk: '66001002', phoneCn: '13800138000' };
 const record = (id, customer, car) => ({ id, caseNo: `HM-NB-${String(id).padStart(6,'0')}`, kind: 'first', status: 'draft', result: null,
+  formVersion: 1, documentRequirements: [],
   applicant: { name: customer.nickname, phoneHk: customer.phoneHk, phoneCn: customer.phoneCn, addressHk: '' },
   vehicle: { carId: car?.id ?? null, plateNo: car?.plate ?? '', brand: car?.brand ?? '', model: car?.series ?? '', color: '' }, driverMode: '1+1', persons: [],
   documents: [], events: [], pendingRequests: [], requiredDocs: ['vehicle_license','cn_driving_license','hrp','driver_doc'],
   createdAt: now, updatedAt: now, submittedAt: null, user: customer, pendingRequestCount: 0 });
+
+// Shape of the P7 staff response. Person IDs are allocated by the service, never the display index.
+function requirements(persons) {
+  const pages = (kind, personId, sides = [''], required = true) => sides.map(side => ({ kind, personId, side, required }));
+  const identity = id => [...pages('id_card', id, ['front', 'back']), ...pages('hrp', id, ['front', 'back'])];
+  const licence = id => pages('cn_driving_license', id, ['main', 'supplement']);
+  return [...pages('vehicle_license', null), ...identity(null), ...licence(null), ...pages('inspection_cert', null, [''], false),
+    ...persons.flatMap(({id}) => [...licence(id), ...identity(id), ...pages('driver_declaration', id)])];
+}
+
+function missingV2(row) {
+  const missing = [];
+  for (const [key, field] of [['idNo','applicant_id_no'], ['hrpNo','applicant_hrp_no'], ['addressHk','address_hk']]) {
+    if (!row.applicant[key]) missing.push(field);
+  }
+  if (row.persons.some(p => !p.phoneHk)) missing.push('driver_phone_hk');
+  if (row.persons.some(p => !p.addressHk)) missing.push('driver_address_hk');
+  const missingDocuments = row.documentRequirements.filter(slot => slot.required && !row.documents.some(doc =>
+    ['accepted','uploaded'].includes(doc.status) && doc.personId === slot.personId && doc.kind === slot.kind && doc.side === slot.side));
+  return { missing: [...new Set([...missing, ...missingDocuments.map(slot => slot.kind)])], missingDocuments };
+}
+
 export function installAssistFixture() {
   const cases = [Object.assign(record(71, user, { id:51, plate:'AB 1234', brand:'BYD', series:'Seal' }), { status:'checking', submittedAt:now-86400000,
     pendingRequests:[{requestId:'NB-DOC-001',kinds:['hrp'],note:'Clear photo'}],pendingRequestCount:1 })];
   let next = 900, fileId = 1, docId = 1; const files = new Map();
+  let nextDriverId = 71;
+  if (new URLSearchParams(location.search).has('v2Request')) {
+    const persons = [{ id: 37, sort: 0, name: 'Test Driver', role: 'driver' }];
+    Object.assign(cases[0], { formVersion: 2, persons, documentRequirements: requirements(persons),
+      pendingRequests: [{ requestId:'NB-DOC-001', kinds:['driver_doc', 'other'] }, { requestId:'NB-DOC-002', kinds:['hrp'] }],
+      pendingRequestCount: 2 });
+  }
   const sampleDocs = [];
   if (new URLSearchParams(location.search).has('files')) {
     function photo(width, height) {
@@ -73,7 +103,9 @@ export function installAssistFixture() {
       const previous = cases.find(row=>row.user.id===userid && row.status==='draft');
       if (previous) return ok({...previous,existing:true});
       const { basic, cars } = await getUserProfile(userid);
-      const row = { ...record(next++,basic,cars[0]), kind:body.kind, documents:structuredClone(sampleDocs) };cases.push(row);return ok({...row,existing:false});
+      const row = { ...record(next++,basic,cars[0]), kind:body.kind, documents:structuredClone(sampleDocs),
+        formVersion:body.formVersion ?? 1, documentRequirements:body.formVersion === 2 ? requirements([]) : [] };
+      cases.push(row); return ok({...row,existing:false});
     }
     match = path.match(/^\/northbound\/(?:assist\/)?cases\/(\d+)(.*)$/);
     if (match) {
@@ -81,12 +113,30 @@ export function installAssistFixture() {
       if (!row) return Response.json({code:404},{status:404});
       if (!action) return ok(row);
       if (/^\/documents\/\d+\/review$/.test(action)) { const doc=row.documents.find(item=>item.id===Number(action.split('/')[2]));Object.assign(doc,{status:body.status,staffNote:body.note});return ok(doc); }
-      if (action==='/update') { Object.assign(row,body,{persons:body.persons.map((person,index)=>({...person,id:index+1,sort:index}))}); return ok(row); }
+      if (action==='/update') {
+        const persons = body.persons.map((person, sort) => {
+          const old = row.persons[sort];
+          if ((person.id && person.id !== old?.id) || 'sort' in person) throw new Error('Invalid driver');
+          const id = old?.name === person.name ? old.id : (nextDriverId += 12);
+          return { ...person, id, sort };
+        });
+        for (const doc of row.documents) {
+          if (doc.personId != null && !persons.some(p => p.id === doc.personId)) doc.status = 'removed';
+        }
+        Object.assign(row,body,{persons});
+        if (row.formVersion === 2) row.documentRequirements = requirements(persons);
+        return ok(row);
+      }
       if (action==='/upload') return ok({filelist:body.filelist.map(item=>{const cfid=`assist-file-${fileId++}`;files.set(cfid,item);return{...item,cfid,cfinfo:{url:`/functions/v1/honnmono-admin/support/upload/${cfid}`,method:'POST'}};})});
       if (action==='/documents') { const file=files.get(body.cfid);const doc={...body,id:docId++,name:file.filename,mime:file.mime,size:file.size,status:'uploaded',version:1,createdAt:now};row.documents.push(doc);return ok(doc); }
       if (/^\/documents\/\d+\/remove$/.test(action)) { const doc=row.documents.find(item=>item.id===Number(action.split('/')[2]));doc.status='removed';return ok(doc); }
       if (action==='/submit' || action.startsWith('/doc-requests/')) {
         const rid = action==='/submit'?null:action.split('/')[2];
+        if (!rid && row.formVersion === 2) {
+          const result = missingV2(row);
+          if (result.missing.length) return Response.json({code:422,des:'Missing required fields',result},{status:422});
+          row.status='submitted'; row.submittedAt=now; return ok(row);
+        }
         const required=rid?row.pendingRequests.find(item=>item.requestId===rid).kinds:row.requiredDocs;
         const missing=required.filter(kind=>!row.documents.some(doc=>doc.kind===kind && doc.status!=='removed' && (!rid||doc.requestId===rid)));
         if (!rid && !row.applicant.addressHk) missing.unshift('address_hk');

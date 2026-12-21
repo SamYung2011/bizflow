@@ -20,7 +20,13 @@
 .assist-existing { display: grid; gap: 8px; margin-bottom: 16px; }
 .assist-existing button { text-align: left; }
 .assist-upload-kind { padding: 12px; background: #f6f8fb; border-radius: 10px; min-width: 0; }
-.assist-upload-kind label { display: grid; gap: 12px; }
+.assist-upload-group + .assist-upload-group, .assist-driver { margin-top: 18px; border-top: 1px solid #e4e9f2; }
+.nb-assist .assist-upload-group h4 { position: sticky; top: 0; z-index: 1; background: #fff; margin: 0; padding: 12px 0; color: #334777; font-size: 14px; overflow-wrap: anywhere; }
+.assist-driver .nb-field:last-child { grid-column: 1 / -1; }
+.assist-fields .nb-field :is(input,select) { min-width: 0; width: 100%; }
+.assist-upload-kind label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.assist-complete { color: #13765a; }
+.assist-file > button:last-child { flex-shrink: 0; }
 .assist-upload-kind input { width: 100%; min-width: 0; font-size: 11px; }
 .assist-file { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
 .assist-file span { overflow-wrap: anywhere; font-size: 12px; min-width: 0; }

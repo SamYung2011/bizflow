@@ -57,11 +57,17 @@ try {
   const resumed = await page.locator('.assist-context').innerText();
   check('existing draft reopens the same case with a translated notice',()=>assert(resumed.includes('HM-NB-000900')));
   await page.getByLabel('香港聯絡地址',{exact:true}).fill('九龍彌敦道 101 號');
+  await page.getByLabel('香港身份證號碼',{exact:true}).fill('TEST-ID');
+  await page.getByLabel('回鄉證號碼',{exact:true}).fill('TEST-PERMIT');
   await page.getByLabel('車牌',{exact:true}).fill('AB 1234');
   await page.getByLabel('車輛顏色',{exact:true}).fill('白色');
   await page.getByLabel('司機模式',{exact:true}).selectOption('0+2');
   await page.getByLabel('指定司機 1',{exact:true}).fill('Alex Chan');
   await page.getByLabel('指定司機 2',{exact:true}).fill('Chris Chan');
+  for (const [i, driver] of (await page.locator('.assist-driver').all()).entries()) {
+    await driver.getByLabel('司機香港電話').fill('6600300'+i);
+    await driver.getByLabel('司機香港住址').fill('Test address '+i);
+  }
   const carOptions = await page.getByLabel('使用者名下車輛').locator('option').allTextContents();
   check('form only offers customer-owned vehicle and two driver names',()=>assert.deepEqual(carOptions,['請選擇','AB 1234 · BYD · Seal']));
   await screenshot('c5-customer-form');
@@ -70,22 +76,30 @@ try {
   await page.getByRole('button',{name:'代提交申請',exact:true}).click();
   await page.getByRole('alert').getByText('請補齊以下項目').waitFor();
   const missing = await page.getByRole('alert').innerText();
-  check('422 renders translated missing items, no object coercion',()=>{for(const key of ['車輛牌簿','中國駕駛執照','回鄉證','指定司機文件'])assert(missing.includes(key));assert(!missing.includes('[object Object]'));});
+  check('422 renders translated missing pages and names',()=>{for(const key of ['車輛牌簿正面','中國駕駛執照 · 正頁','回鄉證 · 反面','指定司機 2 · Chris Chan · 司機聲明書']) assert(missing.includes(key),key);assert(!missing.includes('[object Object]'));});
   await screenshot('c5-missing-items');
   await page.getByRole('button',{name:'返回文件上傳'}).click();
   const pdf = {name:'proof.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nlocal fixture')};
   const png = await page.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=3200;canvas.height=1800;const ctx=canvas.getContext('2d');ctx.fillStyle='#eaf0fc';ctx.fillRect(0,0,3200,1800);ctx.fillStyle='#334777';ctx.font='160px sans-serif';ctx.fillText('AB 1234 · LOCAL FIXTURE',200,900);return canvas.toDataURL('image/png').split(',')[1];});
   const photo = {name:'vehicle.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')};
-  for(const label of ['車輛牌簿','中國駕駛執照','回鄉證','指定司機文件']) {
-    await page.getByLabel(label,{exact:true}).setInputFiles(label==='車輛牌簿'?photo:pdf);
-    await page.locator('.assist-upload-kind').filter({has:page.getByLabel(label,{exact:true})}).getByText(label==='車輛牌簿'?'vehicle.jpg':'proof.pdf',{exact:true}).waitFor();
+  const cards = page.locator('.assist-upload-kind');
+  await cards.first().waitFor();
+  assert.equal(await cards.count(),22);
+  for(const card of await cards.all()) {
+    const label = await card.locator('label strong').innerText();
+    if (label === '香港驗車紙') continue;
+    await card.locator('input').setInputFiles(label==='車輛牌簿正面'?photo:pdf);
+    await card.getByText(label==='車輛牌簿正面'?'vehicle.jpg':'proof.pdf',{exact:true}).waitFor();
+    await card.locator('input:enabled').waitFor();
   }
   await screenshot('c5-upload-files');
   await page.getByRole('button',{name:'預覽申請',exact:true}).click();
   await page.getByRole('heading',{name:'申請人',exact:true}).waitFor();
   const preview = await page.locator('.nb-detail').innerText();
-  check('preview reuses CaseDetail with saved applicant, car and four documents',()=>{assert(preview.includes('九龍彌敦道 101 號'));assert(preview.includes('Chris Chan'));assert(preview.includes('AB 1234'));});
-  assert.equal(await page.locator('.nb-detail .nb-doc').count(),4);
+  check('preview shows owner and both drivers with their saved contacts and required pages',()=>{
+    for(const key of ['九龍彌敦道 101 號','TEST-ID','TEST-PERMIT','Chris Chan','AB 1234','66003001','Test address 1','指定司機 2 · Chris Chan · 香港身份證 · 反面']) assert(preview.includes(key),key);
+  });
+  assert.equal(await page.locator('.nb-detail .nb-doc').count(),21);
   assert.equal(await page.getByRole('button',{name:'儲存階段'}).count(),0);
   await screenshot('c5-upload-preview');
   await page.getByRole('button',{name:'查看文件：vehicle.jpg'}).click();

@@ -4,7 +4,7 @@ import { formatFeedbackTime } from '../../../lib/honnmonoAdmin.js';
 import * as api from '../../../lib/northboundApi.js';
 import Files from './Files.jsx';
 import FilePreview from './FilePreview.jsx';
-import { KINDS, RESULT_LABELS, STAGES, STAGE_LABELS, TYPE_LABELS } from './labels.js';
+import { KINDS, KIND_LABELS, RESULT_LABELS, STAGES, STAGE_LABELS, TYPE_LABELS } from './labels.js';
 
 const display = value => value == null || value === '' ? '—' : String(value);
 const triValue = value => value == null ? '' : String(value);
@@ -53,6 +53,9 @@ export default function CaseDetail({ record, options, reload, lang, readOnly = f
   const [requestNote, setRequestNote] = useState('');
   const [notice, setNotice] = useState('');
   const [flagEdits, setFlagEdits] = useState({});
+  const v2 = record.formVersion === 2;
+  const requestKinds = v2 ? Object.entries(KIND_LABELS).filter(([kind]) =>
+    record.persons?.length || !['driver_doc', 'driver_declaration'].includes(kind)) : KINDS;
   const flags = {
     freeService: triValue(record.freeService), renewalWindowOk: triValue(record.renewalWindowOk),
     renewalEmailOk: triValue(record.renewalEmailOk), renewalDataSame: triValue(record.renewalDataSame),
@@ -78,6 +81,10 @@ export default function CaseDetail({ record, options, reload, lang, readOnly = f
     <div className="nb-detail-grid">
       <section className="nb-card"><h3>{t('申請人')}</h3>
         <Line label={t('姓名')} value={record.applicant?.name} />
+        {v2 && <>
+          <Line label={t('香港身份證號碼')} value={record.applicant?.idNo} />
+          <Line label={t('回鄉證號碼')} value={record.applicant?.hrpNo} />
+        </>}
         <Line label={t('香港電話')} value={record.applicant?.phoneHk} />
         <Line label={t('內地電話')} value={record.applicant?.phoneCn} />
         <Line label={t('香港聯絡地址')} value={record.applicant?.addressHk} />
@@ -88,14 +95,19 @@ export default function CaseDetail({ record, options, reload, lang, readOnly = f
         <Line label={t('品牌與車款')} value={[record.vehicle?.brand, record.vehicle?.model].filter(Boolean).join(' ')} />
         <Line label={t('車輛顏色')} value={record.vehicle?.color} />
         <Line label={t('指定司機配置')} value={record.driverMode} />
-        {(record.persons || []).map(person => <Line key={person.id}
-          label={t('指定司機 {number}', { number: person.sort + 1 })}
-          value={`${person.name}${person.idNo ? ` · ${person.idNo}` : ''}`} />)}
+        {(record.persons || []).map((person, index) => <React.Fragment key={person.id}>
+          <Line label={t('指定司機 {number}', { number: index + 1 })}
+            value={`${person.name}${person.idNo ? ` · ${person.idNo}` : ''}`} />
+          {v2 && <>
+            <Line label={t('司機香港電話')} value={person.phoneHk} />
+            <Line label={t('司機香港住址')} value={person.addressHk} />
+          </>}
+        </React.Fragment>)}
       </section>
     </div>
     <Timeline record={record} t={t} lang={lang} />
     <section className="nb-card"><h3>{t('申請文件')}</h3>
-      <Files documents={record.documents} onPreview={openFile} busy={busy}
+      <Files record={record} onPreview={openFile} busy={busy}
         onReview={record.submittedAt && !readOnly ? (docId, status, note) => run(() => api.reviewDocument(record.id, docId, { status, note }, options)) : null} />
     </section>
     {!!record.submittedAt && !readOnly && <div className="nb-detail-grid nb-actions">
@@ -114,13 +126,13 @@ export default function CaseDetail({ record, options, reload, lang, readOnly = f
         {!record.submittedAt && <small className="nb-muted">{t('草稿由使用者提交後才能更新階段')}</small>}
       </section>
       <section className="nb-card"><h3>{t('要求補交文件')}</h3>
-        <div className="nb-check-grid">{KINDS.map(([kind, label]) => <label key={kind}>
+        <div className="nb-check-grid">{requestKinds.map(([kind, label]) => <label key={kind}>
           <input type="checkbox" checked={wanted.includes(kind)} onChange={() => toggleKind(kind)} />{t(label)}</label>)}</div>
         <label className="nb-field">{t('補件備註')}<textarea value={requestNote} onChange={event => setRequestNote(event.target.value)} /></label>
         <button className="nb-primary" type="button" disabled={busy || !record.submittedAt || record.status === 'result' || record.status === 'cancelled' || !wanted.length}
           onClick={() => run(async () => { await api.requestDocuments(record.id, { kinds: wanted, note: requestNote }, options); setWanted([]); setRequestNote(''); })}>{t('發出補件要求')}</button>
         {!!record.pendingRequests?.length && <div className="nb-pending">{record.pendingRequests.map(item =>
-          <p key={item.requestId}><strong>{item.requestId}</strong> · {item.kinds.map(kind => t(KINDS.find(([code]) => code === kind)?.[1] || '其他文件')).join(lang === 'zh' ? '、' : ', ')}</p>)}</div>}
+          <p key={item.requestId}><strong>{item.requestId}</strong> · {item.kinds.map(kind => t(KIND_LABELS[kind] || '其他文件')).join(lang === 'zh' ? '、' : ', ')}</p>)}</div>}
       </section>
       <section className="nb-card"><h3>{t('通知使用者')}</h3>
         <label className="nb-field">{t('通知內容')}<textarea value={notice} onChange={event => setNotice(event.target.value)} /></label>

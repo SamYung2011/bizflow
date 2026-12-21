@@ -72,7 +72,7 @@ try {
   console.log('ASSIST_R1_UI 1: initial 0+2 and mode changes render and submit the exact driver count');
   const pdf = name => ({ name, mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 local fixture') });
   const bad = { name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from('invalid image') };
-  await page.getByLabel('車輛牌簿', { exact: true }).setInputFiles([pdf('first.pdf'), bad, pdf('third.pdf')]);
+  await page.getByLabel('車輛牌簿正面', { exact: true }).setInputFiles([pdf('first.pdf'), bad, pdf('third.pdf')]);
   await page.locator('.assist-file').getByText('third.pdf', { exact: true }).waitFor();
   await page.waitForFunction(() => !document.querySelector('.assist-upload-kind input').disabled);
   assert.deepEqual(await page.locator('.assist-file .nb-doc-open strong').allTextContents(), ['first.pdf', 'third.pdf']);
@@ -112,7 +112,7 @@ try {
   await plate.fill('CD 5678');
   await save.click();
   await page.getByRole('heading', { name: '上傳與預覽', exact: true }).waitFor();
-  await page.getByLabel('車輛牌簿', { exact: true }).waitFor();
+  await page.getByLabel('車輛牌簿正面', { exact: true }).waitFor();
   const saved = await updates();
   assert.equal(saved.length, 1);
   assert.equal(saved[0].body.vehicle.carId, null);
