@@ -9,6 +9,7 @@ const q = v => v == null ? "NULL" : "'"+String(v).replaceAll("'","''")+"'";
 const phone = "+85260000001", owner = randomUUID();
 const rpc = (name,args) => "SELECT public.bizflow_app_care_"+name+"("+args.map(q).join(",")+")";
 const api = (name,...args) => JSON.parse(pg.sql("SET ROLE service_role; "+rpc(name,args)));
+const products = account => JSON.parse(pg.sql("SET ROLE service_role; SELECT bizflow_app_product_list("+q(account)+","+q(phone)+")"));
 const count = table => Number(pg.sql("SELECT count(*) FROM public.app_care_"+table));
 const send = (id,until="2027-03-31",opt=true,account=owner) => api("submit",account,phone,id,opt,until);
 const enrollment = id => pg.sql("SELECT id FROM app_care_enrollments WHERE registration_id="+q(id));
@@ -105,17 +106,21 @@ try {
     }
   });
   test("legacy product fields and independent extended end",()=>{
-    const item=JSON.parse(pg.sql("SET ROLE service_role; SELECT bizflow_app_product_list("+q(owner)+","+q(phone)+")")).find(i=>i.id===A);
+    const item=products(owner).find(i=>i.id===A);
     const {careEligible,careCoveredUntil,...old}=item;assert.equal(careEligible,true);assert.equal(careCoveredUntil,"2028-03-31");
     assert.deepEqual(old,{id:A,source:"manual",kind:"dc_adaptor",productName:"My product",needsConnection:false,status:"confirmed",purchaseDate:"2026-01-31",warrantyEndsOn:"2027-02-15",invoiceId:null,invoiceNumber:null,orderRef:null,channel:"online"});
   });
-  test("paid invoice warranty matches the live invoice line; losing the claim withdraws access",()=>{
+  function registerInvoice(invoiceId,number) {
     const buyer=randomUUID();
     pg.sql(`INSERT INTO invoices(id,invoice_number,date,status,items,app_order_phone)
-      VALUES ('Q5-invoice','91081','2026-01-31','Paid','[{"name":"DC Adaptor","qty":1}]',${q(phone)})`);
+      VALUES (${q(invoiceId)},${q(number)},'2026-01-31','Paid','[{"name":"DC Adaptor","qty":1}]',${q(phone)})`);
     pg.sql("SELECT bizflow_app_order_list("+[q(phone),q(buyer),1].join(",")+")");
-    const confirmed=JSON.parse(pg.sql("SET ROLE service_role; SELECT bizflow_app_product_confirm("+q(buyer)+","+q(phone)+",'Q5-invoice',ARRAY[1])"));
+    const confirmed=JSON.parse(pg.sql("SET ROLE service_role; SELECT bizflow_app_product_confirm("+q(buyer)+","+q(phone)+","+q(invoiceId)+",ARRAY[1])"));
     assert.deepEqual(confirmed.registered,[1]);
+    return buyer;
+  }
+  test("paid invoice warranty matches the live invoice line; losing the claim withdraws access",()=>{
+    const buyer=registerInvoice("Q5-invoice","91081");
     const value=api("list",buyer,phone).items[0];
     const end=pg.sql("SELECT warranty_ends_on FROM bizflow_app_invoice_lines('Q5-invoice') WHERE position=1");
     assert.ok(end);assert.equal(value.care.baseEndsOn,end);assert.equal(value.invoiceNumber,"91081");
@@ -123,6 +128,17 @@ try {
     pg.sql("UPDATE invoices SET app_order_phone='+85260000002' WHERE id='Q5-invoice'");
     assert.deepEqual(api("list",buyer,phone).items,[]);
     assert.equal(send(value.registrationId,"2027-01-31",true,buyer).error,"not_found");
+  });
+  test("product eligibility and Care ownership follow the same invoice payment status",()=>{
+    const buyer=registerInvoice("Q5-payment","91082");
+    const [paid]=products(buyer);
+    assert.equal(paid.careEligible,true);
+    assert.deepEqual(api("list",buyer,phone).items.map(i=>i.registrationId),[paid.id]);
+    pg.sql("UPDATE invoices SET status='Unpaid' WHERE id='Q5-payment'");
+    const [unpaid]=products(buyer);
+    assert.equal(unpaid.id,paid.id);
+    assert.equal(unpaid.careEligible,false);
+    assert.deepEqual(api("list",buyer,phone).items,[]);
   });
   test("invalid date and pending product",()=>{
     const acct=randomUUID(),id=product(acct,"dc_adaptor",null,"pending"),n=count("submissions");assert.equal(send(id,"2050-01-01",true,acct).error,"invalid_date");

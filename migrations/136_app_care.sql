@@ -120,13 +120,21 @@ LANGUAGE sql STABLE SET search_path='' AS $$
     AND s.status IN ('pending','confirmed') AND e.confirmed_at IS NOT NULL;
 $$;
 
+CREATE FUNCTION public.bizflow_app_care_owned(p_account_key uuid,p_phone text) RETURNS SETOF public.app_product_registrations
+LANGUAGE sql STABLE SET search_path='' AS $$
+  SELECT r.* FROM public.app_product_registrations r
+  WHERE r.account_key=p_account_key AND r.account_phone=p_phone AND r.status IN ('pending','confirmed')
+    AND public.bizflow_app_care_kind(r.kind) AND (r.source='manual' OR public.bizflow_app_invoice_owned(p_account_key,p_phone,r.invoice_id));
+$$;
+
 CREATE OR REPLACE FUNCTION public.bizflow_app_product_list(p_account_key uuid,p_phone text)
 RETURNS jsonb LANGUAGE sql STABLE SET search_path='' AS $$
   SELECT coalesce(jsonb_agg(jsonb_build_object('id',r.id,'source',r.source,'kind',r.kind,'productName',r.product_name,
     'needsConnection',coalesce(k.needs_connection,false),'status',r.status,
     'purchaseDate',CASE WHEN r.source='order' THEN coalesce(i.date,i.created_at::date) ELSE r.purchase_date END,
     'warrantyEndsOn',care->'baseEndsOn','invoiceId',r.invoice_id,'invoiceNumber',i.invoice_number::text,
-    'orderRef',r.order_ref,'channel',r.channel,'careEligible',public.bizflow_app_care_kind(r.kind),
+    'orderRef',r.order_ref,'channel',r.channel,'careEligible',EXISTS (
+      SELECT 1 FROM public.bizflow_app_care_owned(p_account_key,p_phone) owned WHERE owned.id=r.id),
     'careCoveredUntil',CASE WHEN e.id IS NOT NULL AND (care->>'coveredUntil')::date>(care->>'baseEndsOn')::date
                            THEN care->'coveredUntil' END) ORDER BY r.created_at DESC,r.id),'[]')
   FROM public.app_product_registrations r LEFT JOIN public.app_product_kinds k ON k.kind=r.kind
@@ -135,13 +143,6 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path='' AS $$
     CROSS JOIN LATERAL public.bizflow_app_care_state(e,r,public.bizflow_app_care_today()) care
   WHERE r.account_key=p_account_key AND r.account_phone=p_phone AND r.status IN ('pending','confirmed')
     AND (r.source='manual' OR (c.account_key=p_account_key AND c.matched_phone=p_phone AND c.disputed_at IS NULL AND i.app_order_phone=p_phone));
-$$;
-
-CREATE FUNCTION public.bizflow_app_care_owned(p_account_key uuid,p_phone text) RETURNS SETOF public.app_product_registrations
-LANGUAGE sql STABLE SET search_path='' AS $$
-  SELECT r.* FROM public.app_product_registrations r
-  WHERE r.account_key=p_account_key AND r.account_phone=p_phone AND r.status IN ('pending','confirmed')
-    AND public.bizflow_app_care_kind(r.kind) AND (r.source='manual' OR public.bizflow_app_invoice_owned(p_account_key,p_phone,r.invoice_id));
 $$;
 
 CREATE FUNCTION public.bizflow_app_care_item(r public.app_product_registrations) RETURNS jsonb
