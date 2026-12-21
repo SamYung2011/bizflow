@@ -1,13 +1,15 @@
 // Local-only transport fixture. Every unrecognised API request fails closed.
+import { getUserProfile } from '../src/lib/supportMock.js';
+
 const now = Date.UTC(2026, 9, 19, 4, 0);
 const user = { id: 801, nickname: 'Sophie Wong', email: 'sophie@example.test', phoneHk: '66001002', phoneCn: '13800138000' };
-const record = (id, customer = user) => ({ id, caseNo: `HM-NB-${String(id).padStart(6,'0')}`, kind: 'first', status: 'draft', result: null,
+const record = (id, customer, car) => ({ id, caseNo: `HM-NB-${String(id).padStart(6,'0')}`, kind: 'first', status: 'draft', result: null,
   applicant: { name: customer.nickname, phoneHk: customer.phoneHk, phoneCn: customer.phoneCn, addressHk: '' },
-  vehicle: { carId: 51, plateNo: 'AB 1234', brand: 'BYD', model: 'Seal', color: '' }, driverMode: '1+1', persons: [],
+  vehicle: { carId: car?.id ?? null, plateNo: car?.plate ?? '', brand: car?.brand ?? '', model: car?.series ?? '', color: '' }, driverMode: '1+1', persons: [],
   documents: [], events: [], pendingRequests: [], requiredDocs: ['vehicle_license','cn_driving_license','hrp','driver_doc'],
   createdAt: now, updatedAt: now, submittedAt: null, user: customer, pendingRequestCount: 0 });
 export function installAssistFixture() {
-  const cases = [Object.assign(record(71), { status:'checking', submittedAt:now-86400000,
+  const cases = [Object.assign(record(71, user, { id:51, plate:'AB 1234', brand:'BYD', series:'Seal' }), { status:'checking', submittedAt:now-86400000,
     pendingRequests:[{requestId:'NB-DOC-001',kinds:['hrp'],note:'Clear photo'}],pendingRequestCount:1 })];
   let next = 900, fileId = 1, docId = 1; const files = new Map();
   const sampleDocs = [];
@@ -70,8 +72,8 @@ export function installAssistFixture() {
       if (method==='GET') return ok(cases.filter(row=>row.user.id===userid));
       const previous = cases.find(row=>row.user.id===userid && row.status==='draft');
       if (previous) return ok({...previous,existing:true});
-      const customer = {id:userid,nickname:'Alex Chan',email:'alex@example.test',phoneHk:'66001001',phoneCn:'13800138000'};
-      const row = { ...record(next++,customer), kind:body.kind, documents:structuredClone(sampleDocs) };cases.push(row);return ok({...row,existing:false});
+      const { basic, cars } = await getUserProfile(userid);
+      const row = { ...record(next++,basic,cars[0]), kind:body.kind, documents:structuredClone(sampleDocs) };cases.push(row);return ok({...row,existing:false});
     }
     match = path.match(/^\/northbound\/(?:assist\/)?cases\/(\d+)(.*)$/);
     if (match) {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
+import { selectAssistUser } from './northbound-assist-ui.mjs';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : 'playwright');
 const origin = process.env.PREVIEW_ORIGIN || 'http://127.0.0.1:5199';
 const output = process.env.EVIDENCE_DIR || '/tmp/support-profile-r1-1019';
@@ -30,7 +31,7 @@ async function load(lang = 'zh') {
         if (body.persons.length !== (body.driverMode === '0+2' ? 2 : 1)) return Response.json({ code: 422 }, { status: 422 });
       }
       const response = await fetch(url, init);
-      if (init.method === 'POST' && /\/assist\/users\/\d+\/cases$/.test(String(url))) {
+      if (init.method === 'POST' && String(url).endsWith('/assist/users/800/cases')) {
         const value = await response.json(); value.result.driverMode = '0+2'; value.result.persons = [];
         return Response.json(value);
       }
@@ -38,17 +39,19 @@ async function load(lang = 'zh') {
     };
   });
 }
-async function select(name) {
-  await page.locator('.assist-search input').fill(name);
-  await page.locator('.assist-search button').click();
-  await page.locator('.assist-users button').filter({ hasText: name }).click();
-  await page.locator('.nb-card .nb-primary').waitFor();
-}
+const plate = page.getByLabel('車牌', { exact: true });
+const car = page.getByLabel('使用者名下車輛', { exact: true });
+const save = page.getByRole('button', { name: '儲存並上傳文件', exact: true });
+const updates = () => page.evaluate(() => window.__assistCalls.filter(call => call.path.endsWith('/update')));
 try {
-  await load(); await select('Alex Chan');
+  await load(); await selectAssistUser(page, 'Alex Chan');
   await page.getByRole('button', { name: '建立草稿' }).click();
   const drivers = () => page.locator('.assist-grid label').filter({ hasText: /^指定司機 \d/ }).locator('input');
   await page.getByLabel('指定司機 2', { exact: true }).waitFor();
+  await car.selectOption('');
+  assert.equal(await plate.inputValue(), '');
+  await car.selectOption('51');
+  assert.equal(await plate.inputValue(), 'AB 1234');
   assert.equal(await drivers().count(), 2);
   await page.getByLabel('指定司機 1', { exact: true }).fill('Alex Chan');
   await page.getByLabel('指定司機 2', { exact: true }).fill('Chris Chan');
@@ -59,9 +62,11 @@ try {
   assert.equal(await drivers().count(), 2);
   await page.getByLabel('指定司機 2', { exact: true }).fill('Chris Chan');
   await page.screenshot({ path: `${output}/fs1-two-drivers.png` });
-  await page.getByRole('button', { name: '儲存並上傳文件' }).click();
+  await save.click();
   await page.getByRole('button', { name: '預覽申請', exact: true }).waitFor();
-  const update = (await page.evaluate(() => window.__assistCalls)).find(call => call.path.endsWith('/update'));
+  const [update] = await updates();
+  assert.equal(update.body.vehicle.carId, 51);
+  assert.equal(update.body.vehicle.plateNo, 'AB 1234');
   assert.equal(update.body.driverMode, '0+2');
   assert.deepEqual(update.body.persons.map(person => person.name), ['Alex Chan', 'Chris Chan']);
   console.log('ASSIST_R1_UI 1: initial 0+2 and mode changes render and submit the exact driver count');
@@ -78,7 +83,7 @@ try {
   await page.screenshot({ path: `${output}/fm1-upload-partial-failure.png` });
   console.log('ASSIST_R1_UI 2: successful attachments stay visible, failed filename is isolated, later files continue');
   for (const lang of ['zh', 'en', 'fr']) {
-    await load(lang); await select('Sophie Wong');
+    await load(lang); await selectAssistUser(page, 'Sophie Wong');
     await page.locator('.nb-card .nb-primary').click();
     await page.getByRole('alert').getByText(/HM-NB-000071/).waitFor();
     const message = await page.getByRole('alert').innerText();
@@ -93,6 +98,27 @@ try {
     assert((await page.evaluate(() => window.__assistCalls)).some(call => call.path.endsWith('/assist/cases/71') && call.method === 'GET'));
     console.log(`ASSIST_R1_UI ${lang === 'zh' ? 3 : lang === 'en' ? 4 : 5}: ${lang} conflict identifies and opens the existing customer case`);
   }
+  await load(); await selectAssistUser(page, 'Registered User');
+  await page.getByRole('button', { name: '建立草稿' }).click();
+  await page.getByText('此使用者尚未新增車輛', { exact: true }).waitFor();
+  assert.equal(await car.inputValue(), '');
+  assert.equal(await plate.inputValue(), '');
+  await page.getByLabel('指定司機 1', { exact: true }).fill('Chris Chan');
+  await save.click();
+  assert(await plate.evaluate(input => input.validity.valueMissing && input === document.activeElement));
+  assert.deepEqual(await updates(), []);
+  console.log('ASSIST_R1_UI 6: empty plate blocks saving before any update request');
+
+  await plate.fill('CD 5678');
+  await save.click();
+  await page.getByRole('heading', { name: '上傳與預覽', exact: true }).waitFor();
+  await page.getByLabel('車輛牌簿', { exact: true }).waitFor();
+  const saved = await updates();
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].body.vehicle.carId, null);
+  assert.equal(saved[0].body.vehicle.plateNo, 'CD 5678');
+  assert.deepEqual(saved[0].body.persons.map(person => person.name), ['Chris Chan']);
+  console.log('ASSIST_R1_UI 7: a typed plate and driver reach file upload without a registered car');
   assert.deepEqual(errors, []); assert.deepEqual(external, []);
-  console.log('ASSIST_R1_UI_CHECK=5/5');
+  console.log('ASSIST_R1_UI_CHECK=7/7');
 } finally { await browser.close(); }

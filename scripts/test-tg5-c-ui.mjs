@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
+import { selectAssistUser } from './northbound-assist-ui.mjs';
 const moduleName = process.env.PLAYWRIGHT_MODULE;
 const { chromium } = await import(moduleName ? pathToFileURL(moduleName).href : 'playwright');
 const output = process.env.EVIDENCE_DIR || '/tmp/tg5-c-1019'; await mkdir(output, { recursive: true });
@@ -44,9 +45,7 @@ try {
 
   await page.goto(`${origin}/scripts/tg5-c-preview.html?view=assist`);
   await page.getByRole('button',{name:'代客建檔',exact:true}).click();
-  await page.getByLabel('搜尋暱稱、電郵、電話或使用者編號').fill('Alex');
-  await page.locator('.assist-search').getByRole('button',{name:'搜尋',exact:true}).click();
-  await page.locator('.assist-users button').filter({hasText:'Alex Chan'}).click();
+  await selectAssistUser(page, 'Alex Chan', 'Alex');
   await page.getByRole('button',{name:'建立草稿'}).waitFor();
   const identities = await page.locator('.assist-users').innerText();
   check('search shows identity and appmodel before creating customer draft',()=>{assert(identities.includes('honnmono-hk'));assert(identities.includes('alex@example.test'));});
@@ -102,9 +101,7 @@ try {
   check('submit returns to normal staff case list and advancement controls',()=>{assert.equal(assistCount,0);assert(selectedText.includes('HM-NB-000900'));});
 
   await page.getByRole('button',{name:'代客建檔',exact:true}).click();
-  await page.getByLabel('搜尋暱稱、電郵、電話或使用者編號').fill('Sophie');
-  await page.locator('.assist-search').getByRole('button',{name:'搜尋',exact:true}).click();
-  await page.locator('.assist-users button').filter({hasText:'Sophie Wong'}).click();
+  await selectAssistUser(page, 'Sophie Wong', 'Sophie');
   await page.locator('.assist-existing button').filter({hasText:'HM-NB-000071'}).click();
   await page.getByLabel('回鄉證',{exact:true}).setInputFiles(pdf);
   await page.locator('.assist-file').getByText('proof.pdf').waitFor();
@@ -119,7 +116,7 @@ try {
   });
   for (const lang of ['en','fr']) {
     await page.goto(`${origin}/scripts/tg5-c-preview.html?view=assist&lang=${lang}`);
-    await page.locator('.nb-assist-launch').click();await page.locator('.assist-search').waitFor();
+    await page.locator('.nb-assist-launch').click();await page.locator('.nb-assist .assist-search').waitFor();
     const copy=await page.locator('.nb-assist').innerText();
     check(`${lang} assistance copy is translated`,()=>assert(!/[\u3400-\u9fff]/.test(copy)));
   }

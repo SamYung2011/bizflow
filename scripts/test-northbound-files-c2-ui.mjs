@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
+import { selectAssistUser } from './northbound-assist-ui.mjs';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : 'playwright');
 const origin=process.env.PREVIEW_ORIGIN||'http://127.0.0.1:5199', output=process.env.EVIDENCE_DIR||'/tmp/support-profile-c2-1019';
 await mkdir(output,{recursive:true});
@@ -31,8 +32,7 @@ async function openWorkspace(assist=false,lang='zh') {
   if(!assist){await page.locator('.nb-case').first().click();}
   else {
     await page.locator('.nb-assist-launch').click();
-    await page.locator('.assist-search input').fill('Alex');await page.locator('.assist-search button').click();
-    await page.locator('.assist-users button').filter({hasText:'Alex Chan'}).click();
+    await selectAssistUser(page, 'Alex Chan', 'Alex');
     await page.getByRole('button',{name:'建立草稿'}).click();
     await page.getByLabel('指定司機 1',{exact:true}).fill('Alex Chan');
     await page.getByRole('button',{name:'儲存並上傳文件'}).click();
