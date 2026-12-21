@@ -8,11 +8,11 @@ const server=await createServer({configFile:false,envFile:false,server:{host:"12
     res.setHeader("Content-Type","text/html; charset=utf-8");
     res.end(`<meta charset=utf-8><script type=module>
       import "/root-site/components/app-care-review.js";
-      window.writes=[];window.reads=[];
+      window.writes=[];window.reads=[];window.periodError="overlap";
       const row={id:"fixture",name:"DC Adaptor Pro",phone:"+85260000001",orderRef:"91001",purchaseDate:"2026-01-31",care:{baseEndsOn:"2027-02-15",northboundUntil:"2027-03-31"},periods:[]};
       const el=document.createElement("app-care-review");
       el.client={rpc:async(name,args)=>{if(name==="bizflow_app_care_queue"){reads.push(args.p_joined);return {data:[row]};}
-        writes.push([name,args]);return {data:args.p_action==="period"?{error:"overlap"}:{}};}};
+        writes.push([name,args]);return {data:args.p_action==="period"?{error:window.periodError}:{}};}};
       document.body.append(el);
     </script>`);
   });}
@@ -40,6 +40,32 @@ try{
     if(action==="period")await p.getByText("與已確認期間重疊",{exact:true}).waitFor();
     console.log("ok staff "+action);
   }
-  assert.equal(await p.evaluate(()=>writes.length),3);await p.getByRole("checkbox").check();
+  assert.equal(await p.evaluate(()=>writes.length),3);
+  // The RPC owns validation. An empty control must reach it as null.
+  const confirm=p.getByRole("button",{name:"確認保障期",exact:true});
+  await p.locator('[name=kind]').selectOption("reactivation");
+  for(const [field,key,message] of [
+    ["start","invalid_date","請核對日期"],
+    ["evidence","evidence_required","請填北上單號或說明"],
+    ["fee","fee_note_required","請填收費或豁免"],
+  ]){
+    await p.locator('[name=start]').fill(field==="start"?"":"2027-04-01");
+    await p.locator('[name=end]').fill("2028-03-31");
+    await p.locator('[name=evidence]').fill(field==="evidence"?"":"approved case");
+    await p.locator('[name=fee]').fill(field==="fee"?"":"waived");
+    const before=await p.evaluate(error=>{window.periodError=error;return writes.length;},key);
+    await confirm.click();
+    assert.equal(await p.evaluate(()=>writes.length),before+1);
+    const [name,args]=await p.evaluate(()=>writes.at(-1));
+    assert.equal(name,"bizflow_app_care_review");
+    assert.equal(args.p_action,"period");
+    assert.equal(args.p_kind,"reactivation");
+    assert.equal(args[{start:"p_starts_on",evidence:"p_evidence",fee:"p_fee_note"}[field]],null);
+    await p.getByRole("alert").filter({hasText:message}).waitFor();
+    assert.equal(await p.getByRole("alert").textContent(),message);
+    if(process.env.SHOTS_DIR)await p.screenshot({path:process.env.SHOTS_DIR+"/bizflow-"+key+".png"});
+    console.log("ok blank "+field+" submitted once, RPC "+key+" displayed as "+message);
+  }
+  await p.getByRole("checkbox").check();
   await p.waitForFunction(()=>reads.at(-1)===true);console.log("ok confirmed products queue");
 }finally{await browser.close();await server.close();}

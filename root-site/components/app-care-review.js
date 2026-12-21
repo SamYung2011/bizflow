@@ -79,10 +79,6 @@ class AppCareReview extends HTMLElement {
       const button=element("button",this.t(action));button.type="button";button.className="orders-secondary";
       button.onclick=async()=>{
         if(group.disabled)return;
-        if(action==="period"){
-          const fields=[controls.evidence,controls.verified,...(kind.value==="first"?[]:[controls.start,controls.end]),...(kind.value==="reactivation"?[controls.fee]:[])];
-          for(const field of fields){if(!field.value.trim()){field.required=true;field.reportValidity();return;}}
-        }
         group.disabled=true;
         const value=(name)=>action==="period"&&!controls[name].disabled ? controls[name].value || null : null;
         try {
