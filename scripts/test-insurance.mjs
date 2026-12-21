@@ -141,4 +141,8 @@ for (const lang of ['EN', 'FR']) {
     for (const key of keys) assert(now[key], `${lang} missing ${key}`);
   });
 }
+if (process.env.PLAYWRIGHT_MODULE || process.argv.includes('--ui')) {
+  const { exerciseInsurance } = await import('./test-insurance-ui.mjs');
+  await exerciseInsurance(check);
+}
 console.log(`INSURANCE_SELF_CHECK=${checks}/${checks}`);

@@ -16,7 +16,7 @@ const initial = record => Object.fromEntries(['carId', 'insurer', 'policyNo', 'd
   'coverStart', 'coverEnd', 'thirdPartyLimit', 'ownDamage', 'ncd', 'excess', 'claimsHotline', 'note']
   .map(key => [key, key === 'note' ? record.staffNote || '' : record[key] ?? '']));
 
-export default function PolicyDetail({ record, options, reload, lang }) {
+export default function PolicyDetail({ record, options, reload, lang, onOpenEnquiry }) {
   const { t } = useT();
   const [form, setForm] = useState(() => initial(record));
   const action = useAction(reload);
@@ -30,6 +30,9 @@ export default function PolicyDetail({ record, options, reload, lang }) {
     <header className="nb-detail-head"><div><span>{t('保單核對')}</span><h2>{t(record.region === 'hk' ? '香港保單' : '內地保單')} · #{record.id}</h2>
       <p>{t(POLICY_STATUS[record.status] || record.status)}</p></div>
       <small>{t('最後動作')} {formatFeedbackTime(record.updatedAt, lang)}</small></header>
+    {record.enquiry && <button className="ins-link" type="button" onClick={() => onOpenEnquiry(record.enquiry.id)}>
+      {t('所屬申請')} {record.enquiry.enquiryNo}
+    </button>}
     <ActionStatus action={action} />
     <div className="nb-detail-grid"><UserCard user={record.user} />
       <section className="nb-card"><h3>{t('保單資料')}</h3>

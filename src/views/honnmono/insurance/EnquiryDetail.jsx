@@ -2,13 +2,13 @@ import React, { useState } from 'react';
 import { useT } from '../../../i18n.jsx';
 import { formatFeedbackTime } from '../../../lib/honnmonoAdmin.js';
 import { changeEnquiryStage } from '../../../lib/insuranceApi.js';
-import { ActionStatus, Field, Line, UserCard, useAction } from './Common.jsx';
-import { ENQUIRY_STATUS, CLAIMS_RECORD, NCD } from './labels.js';
+import { ActionStatus, Documents, Field, Line, UserCard, useAction } from './Common.jsx';
+import { COVER_STAGE, REGION, POLICY_STATUS, ENQUIRY_STATUS, CLAIMS_RECORD, NCD } from './labels.js';
 import { enquiryEventTitle } from './viewLogic.js';
 
 const changeLabels = { coverChoice: '想要的保障', ncd: '無索償折扣（NCD）',
   driverAge: '主要司機年齡', drivingYears: '駕駛年資', claimsRecord: '事故／索償紀錄' };
-export default function EnquiryDetail({ record, options, reload, lang }) {
+export default function EnquiryDetail({ record, options, reload, lang, onOpenPolicy }) {
   const { t } = useT();
   const action = useAction(reload);
   const [agentName, setAgentName] = useState(record.agentName || '');
@@ -21,12 +21,14 @@ export default function EnquiryDetail({ record, options, reload, lang }) {
   const stage = (status, extra = {}) => action.run(() => changeEnquiryStage(record.id,
     { status, agentName: agentName || null, note: note || null, ...extra }, options));
   return <div className="nb-detail">
-    <header className="nb-detail-head"><div><span>{t('報價詢價')}</span><h2>{record.enquiryNo}</h2>
-      <p>{t(ENQUIRY_STATUS[record.status] || record.status)}</p></div>
+    <header className="nb-detail-head"><div><span>{t('投保及續保')}</span><h2>{record.enquiryNo}</h2>
+      <p>{t(COVER_STAGE[record.stageKey] || ENQUIRY_STATUS[record.status] || record.status)}</p></div>
       <small>{t('最後動作')} {formatFeedbackTime(record.updatedAt, lang)}</small></header>
     <ActionStatus action={action}/>
     <div className="nb-detail-grid"><UserCard user={record.user}/>
       <section className="nb-card"><h3>{t('本次詢價')}</h3>
+        <Line label={t('地區')}>{record.region && t(REGION[record.region])}</Line>
+        <Line label={t('製造年份')}>{record.vehicleYear}</Line>
         <Line label={t('報價車輛')}>{record.carLabel}</Line>
         <Line label={t('想要的保障')}>{t(({ third_party: '第三者保障', comprehensive: '綜合車保', agent_suggest: '請代理提供方案' })[record.coverChoice])}</Line>
         <Line label={t('無索償折扣（NCD）')}>{record.ncd ? t(NCD[record.ncd] || record.ncd) : null}</Line>
@@ -44,6 +46,17 @@ export default function EnquiryDetail({ record, options, reload, lang }) {
         <Line label={t('保單號碼')}>{record.policy?.policyNo}</Line>
         <Line label={t('保障到期日')}>{record.policy?.coverEnd}</Line>
       </section></div>
+    <section className="nb-card ins-spaced"><h3>{t('本申請的保單')}</h3>
+      {!record.policies?.length && <p className="nb-muted">—</p>}
+      {record.policies?.map(policy => <div key={policy.id} className="ins-policy-link">
+        <span>{[t(REGION[policy.region]), t(POLICY_STATUS[policy.status]), policy.insurer,
+          formatFeedbackTime(policy.createdAt, lang)].filter(Boolean).join(' · ')}</span>
+        <button type="button" className="ins-link" onClick={() => onOpenPolicy(policy.id)}>{t('打開保單核對')}</button>
+      </div>)}
+    </section>
+    <section className="nb-card ins-spaced"><h3>{t('本申請的文件')}</h3>
+      <Documents documents={record.documents} options={options} lang={lang}/>
+    </section>
     {record.quote && <section className="nb-card ins-spaced"><h3>{t('已錄入報價')}</h3>
       <Line label={t('保險公司')}>{record.quote.insurer}</Line><Line label={t('總保費')}>{record.quote.premium}</Line>
       <Line label={t('保障')}>{record.quote.cover}</Line><Line label={t('墊底費')}>{record.quote.excess}</Line>
