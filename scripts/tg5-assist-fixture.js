@@ -16,7 +16,7 @@ function requirements(persons) {
   const identity = id => [...pages('id_card', id, ['front', 'back']), ...pages('hrp', id, ['front', 'back'])];
   const licence = id => pages('cn_driving_license', id, ['main', 'supplement']);
   return [...pages('vehicle_license', null), ...identity(null), ...licence(null), ...pages('inspection_cert', null, [''], false),
-    ...persons.flatMap(({id}) => [...licence(id), ...identity(id), ...pages('driver_declaration', id)])];
+    ...persons.flatMap(({id}) => [...licence(id), ...identity(id), ...pages('driver_declaration', id, [''], false)])];
 }
 
 function missingV2(row) {
@@ -39,8 +39,9 @@ export function installAssistFixture() {
   if (new URLSearchParams(location.search).has('v2Request')) {
     const persons = [{ id: 37, sort: 0, name: 'Test Driver', role: 'driver' }];
     Object.assign(cases[0], { formVersion: 2, persons, documentRequirements: requirements(persons),
-      pendingRequests: [{ requestId:'NB-DOC-001', kinds:['driver_doc', 'other'] }, { requestId:'NB-DOC-002', kinds:['hrp'] }],
-      pendingRequestCount: 2 });
+      pendingRequests: [{ requestId:'NB-DOC-001', kinds:['driver_doc', 'other'] }, { requestId:'NB-DOC-002', kinds:['hrp'] },
+        { requestId:'NB-DOC-003', kinds:['inspection_cert', 'driver_declaration'] }],
+      pendingRequestCount: 3 });
   }
   const sampleDocs = [];
   if (new URLSearchParams(location.search).has('files')) {

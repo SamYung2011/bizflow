@@ -64,7 +64,7 @@ export default function AssistFiles({ record, options, run, busy, onPreview, onS
       <label><strong>{label}</strong>
         {scoped && <small className={complete ? 'assist-complete' : 'nb-muted'}>
           {complete ? t('已上傳') : slot.required ? t('待上傳') :
-            slot.kind === 'inspection_cert' ? t('車齡滿 6 年或以上才需要') : t('選填')}
+            slot.kind === 'inspection_cert' ? t('選填（車齡滿 6 年或以上適用）') : t('選填')}
         </small>}
         <input aria-label={label} type="file" accept="image/*,.pdf" multiple disabled={busy}
           onChange={event => { const files = [...event.target.files]; event.target.value = ''; if (files.length) upload(slot, files); }} /></label>

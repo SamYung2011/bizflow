@@ -76,7 +76,10 @@ try {
   await page.getByRole('button',{name:'代提交申請',exact:true}).click();
   await page.getByRole('alert').getByText('請補齊以下項目').waitFor();
   const missing = await page.getByRole('alert').innerText();
-  check('422 renders translated missing pages and names',()=>{for(const key of ['車輛牌簿正面','中國駕駛執照 · 正頁','回鄉證 · 反面','指定司機 2 · Chris Chan · 司機聲明書']) assert(missing.includes(key),key);assert(!missing.includes('[object Object]'));});
+  check('422 lists only required pages with translated names',()=>{
+    for (const key of ['車輛牌簿正面','中國駕駛執照 · 正頁','回鄉證 · 反面','指定司機 2 · Chris Chan · 香港身份證 · 正面']) assert(missing.includes(key),key);
+    assert.doesNotMatch(missing, /司機聲明書|驗車紙|\[object Object\]/);
+  });
   await screenshot('c5-missing-items');
   await page.getByRole('button',{name:'返回文件上傳'}).click();
   const pdf = {name:'proof.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nlocal fixture')};
@@ -87,7 +90,7 @@ try {
   assert.equal(await cards.count(),22);
   for(const card of await cards.all()) {
     const label = await card.locator('label strong').innerText();
-    if (label === '香港驗車紙') continue;
+    if (label === '香港驗車紙' || label === '司機聲明書') continue;
     await card.locator('input').setInputFiles(label==='車輛牌簿正面'?photo:pdf);
     await card.getByText(label==='車輛牌簿正面'?'vehicle.jpg':'proof.pdf',{exact:true}).waitFor();
     await card.locator('input:enabled').waitFor();
@@ -99,7 +102,7 @@ try {
   check('preview shows owner and both drivers with their saved contacts and required pages',()=>{
     for(const key of ['九龍彌敦道 101 號','TEST-ID','TEST-PERMIT','Chris Chan','AB 1234','66003001','Test address 1','指定司機 2 · Chris Chan · 香港身份證 · 反面']) assert(preview.includes(key),key);
   });
-  assert.equal(await page.locator('.nb-detail .nb-doc').count(),21);
+  assert.equal(await page.locator('.nb-detail .nb-doc').count(),19);
   assert.equal(await page.getByRole('button',{name:'儲存階段'}).count(),0);
   await screenshot('c5-upload-preview');
   await page.getByRole('button',{name:'查看文件：vehicle.jpg'}).click();
@@ -112,7 +115,7 @@ try {
   await page.getByRole('button',{name:'代提交申請',exact:true}).click();
   await page.getByRole('button',{name:'儲存階段'}).waitFor();
   const assistCount=await page.locator('.nb-assist').count(), selectedText=await page.locator('.nb-case.is-selected').innerText();
-  check('submit returns to normal staff case list and advancement controls',()=>{assert.equal(assistCount,0);assert(selectedText.includes('HM-NB-000900'));});
+  check('submit without either driver declaration or inspection succeeds and opens the case',()=>{assert.equal(assistCount,0);assert(selectedText.includes('HM-NB-000900'));});
 
   await page.getByRole('button',{name:'代客建檔',exact:true}).click();
   await selectAssistUser(page, 'Sophie Wong', 'Sophie');

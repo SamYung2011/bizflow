@@ -13,7 +13,7 @@ export function uploadSlots(record, pending) {
   if (requested.includes('other') && !matching.some(slot => slot.kind === 'other')) {
     matching.push({ kind: 'other', personId: null, side: '' });
   }
-  return matching.map(slot => ({ ...slot, required: true }));
+  return matching.map(slot => ({ ...slot, required: slot.required || requested.includes(slot.kind) }));
 }
 
 export function slotKey({ kind, personId, side }) {

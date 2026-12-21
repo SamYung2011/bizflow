@@ -74,10 +74,11 @@ try {
     const wanted = common.concat(i === 0 ? ['車輛牌簿正面','香港驗車紙'] : ['司機聲明書']);
     assert.deepEqual((await group.locator('label strong').allTextContents()).sort(), wanted.sort());
   }
-  assert.match(await card(owner, '香港驗車紙').innerText(), /車齡滿 6 年或以上才需要/);
-  assert.equal(await assist.getByText('待上傳', { exact:true }).count(), 21);
+  assert.match(await card(owner, '香港驗車紙').innerText(), /選填（車齡滿 6 年或以上適用）/);
+  for (const group of [firstDriver, secondDriver]) assert.match(await card(group, '司機聲明書').innerText(), /選填/);
+  assert.equal(await assist.getByText('待上傳', { exact:true }).count(), 19);
   if (output) await page.screenshot({ path: `${output}/v2-owner.png` });
-  pass('separate owner and two driver groups, 8 + 7 + 7 slots and conditional inspection');
+  pass('separate owner and two driver groups, 19 required pages plus 3 optional uploads');
 
   await upload(owner, '香港身份證 · 反面', 'owner.pdf');
   await upload(firstDriver, '香港身份證 · 反面', 'first.pdf');
@@ -126,6 +127,7 @@ try {
   assert(!missing.includes('車主 · Alex Chan · 香港身份證 · 反面'));
   assert(!missing.includes('指定司機 2 · Jay Wong · 香港身份證 · 正面'));
   assert(!missing.includes('香港驗車紙'));
+  assert(!missing.includes('司機聲明書'));
   pass('removal and missing-page messages distinguish the driver, page and owner');
 
   await open('Registered User','&files=1');
@@ -150,6 +152,7 @@ try {
   await groups.first().waitFor();
   const driverGroup = groups.filter({hasText:'指定司機 1'});
   assert.equal(await driverGroup.locator('input').count(),7);
+  assert.match(await card(driverGroup, '司機聲明書').innerText(), /選填/);
   assert.equal(await input('其他文件').count(),1);
   await upload(driverGroup,'回鄉證 · 正面','request-a.pdf');
   await input('待補件').selectOption('NB-DOC-002');
@@ -159,6 +162,14 @@ try {
   assert.deepEqual((await calls('/documents')).map(b=>[b.requestId,b.kind,b.personId,b.side]),
     [['NB-DOC-001','hrp',37,'front'],['NB-DOC-002','hrp',37,'front']]);
   pass('v2 requests expand driver files, retain other files and isolate the same page across requests');
+
+  await input('待補件').selectOption('NB-DOC-003');
+  assert.equal(await assist.getByText('待上傳', {exact:true}).count(),2);
+  await upload(groups.filter({hasText:'車主'}), '香港驗車紙', 'inspection.pdf');
+  await upload(driverGroup, '司機聲明書', 'declaration.pdf');
+  assert.deepEqual((await calls('/documents')).slice(-2).map(b=>[b.requestId,b.kind,b.personId,b.side]),
+    [['NB-DOC-003','inspection_cert',null,''],['NB-DOC-003','driver_declaration',37,'']]);
+  pass('explicitly requested optional documents can be supplied for the correct owner and driver');
 
   await open();
   await page.evaluate(() => {
