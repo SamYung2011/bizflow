@@ -20,11 +20,11 @@ export default function AssistForm({ record, cars, busy, onSave }) {
           {t(label)}<input value={applicant[key] || ''} maxLength={key==='addressHk'?2000:key==='name'?255:50} onChange={event => setApplicant({ ...applicant, [key]: event.target.value })} /></label>)}
       </div></section>
       <section className="nb-card"><h3>{t('申請車輛')}</h3><div className="assist-grid">
-        <label className="nb-field">{t('使用者名下車輛')}<select aria-label={t('使用者名下車輛')} required value={vehicle.carId || ''} onChange={event => {
+        <label className="nb-field">{t('使用者名下車輛')}<select aria-label={t('使用者名下車輛')} value={vehicle.carId || ''} onChange={event => {
           const car = cars.find(row => row.id === Number(event.target.value));
           setVehicle(current => ({ ...current, carId: car?.id || null, plateNo: car?.plate || '', brand: car?.brand || '', model: car?.series || '' }));
         }}><option value="">{t('請選擇')}</option>{cars.map(car => <option key={car.id} value={car.id}>{[car.plate,car.brand,car.series].filter(Boolean).join(' · ')}</option>)}</select></label>
-        <label className="nb-field">{t('車牌')}<input maxLength={255} value={vehicle.plateNo || ''} onChange={event => setVehicle({ ...vehicle, plateNo: event.target.value })} /></label>
+        <label className="nb-field">{t('車牌')}<input required maxLength={255} value={vehicle.plateNo || ''} onChange={event => setVehicle({ ...vehicle, plateNo: event.target.value })} /></label>
         <label className="nb-field">{t('車輛顏色')}<input value={vehicle.color || ''} maxLength={100} onChange={event => setVehicle({ ...vehicle, color: event.target.value })} /></label>
       </div>{!cars.length && <p>{t('此使用者尚未新增車輛')}</p>}</section>
       <section className="nb-card"><h3>{t('指定司機配置')}</h3>
@@ -32,7 +32,7 @@ export default function AssistForm({ record, cars, busy, onSave }) {
         <div className="assist-grid">{persons.map((person, index) => <label className="nb-field" key={index}>{t('指定司機 {number}', { number: index+1 })}
           <input required maxLength={255} value={person.name} onChange={event => setPersons(current => current.map((row,i) => i===index?{ ...row, name:event.target.value }:row))} /></label>)}</div>
       </section>
-      <button className="nb-primary" type="submit" disabled={!cars.some(car => car.id === vehicle.carId)}>{t('儲存並上傳文件')}</button>
+      <button className="nb-primary" type="submit">{t('儲存並上傳文件')}</button>
     </fieldset>
   </form>;
 }
