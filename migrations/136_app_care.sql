@@ -89,7 +89,6 @@ BEGIN
       covered := greatest(covered,period.ends_on);
     ELSIF period.starts_on > today THEN
       next_period := coalesce(next_period,entry);
-      IF current_period IS NOT NULL AND period.starts_on <= covered + 1 THEN covered := greatest(covered,period.ends_on); END IF;
     ELSE last_end := greatest(last_end,period.ends_on);
     END IF;
   END LOOP;

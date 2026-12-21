@@ -128,4 +128,14 @@ try {
     const acct=randomUUID(),id=product(acct,"dc_adaptor",null,"pending"),n=count("submissions");assert.equal(send(id,"2050-01-01",true,acct).error,"invalid_date");
     assert.equal(count("submissions"),n);send(id,"2027-05-01",true,acct);assert.equal(join(id).error,"registration_pending");
   });
+  test("A: active first period excludes the upcoming annual period on 2027-03-15",()=>{
+    clock("2027-03-15");
+    const care=state(A,"2027-03-15");
+    assert.equal(care.state,"active_next");
+    assert.equal(care.coveredUntil,"2027-03-31");
+    assert.equal(care.nextPeriod.kind,"annual");
+    const covered=pg.sql(`SET ROLE service_role; SELECT item->>'careCoveredUntil'
+      FROM jsonb_array_elements(bizflow_app_product_list(${q(owner)},${q(phone)})) item WHERE item->>'id'=${q(A)}`);
+    assert.equal(covered,"2027-03-31");
+  });
 } finally {pg.close();}
