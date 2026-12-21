@@ -232,7 +232,7 @@ BEGIN
     IF p_kind='first' THEN
       base_end := public.bizflow_app_base_warranty_end(r);
       IF base_end IS NULL OR base_end<today THEN RETURN '{"error":"base_expired"}'; END IF;
-      IF p_northbound_until IS NULL OR p_northbound_until<=base_end THEN RETURN '{"error":"no_tail"}'; END IF;
+      IF p_northbound_until<=base_end THEN RETURN '{"error":"no_tail"}'; END IF;
       starts := base_end+1;
       ends := p_northbound_until;
     END IF;

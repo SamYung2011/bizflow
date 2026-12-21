@@ -39,7 +39,9 @@ try {
   const A=product(),other=randomUUID();
   test("A: confirmation and first and annual periods",()=>{
     assert.equal(send(A).care.state,"pending");assert.equal(count("periods"),0);
-    assert.equal(join(A).care.state,"joined_base");first(A,"2027-03-31");
+    assert.equal(join(A).care.state,"joined_base");
+    assert.equal(first(A,null).error,"invalid_date");
+    first(A,"2027-03-31");
     const s=state(A,"2026-12-06");assert.equal(s.state,"active_next");assert.equal(s.coveredUntil,"2027-02-15");assert.equal(s.nextPeriod.startsOn,"2027-02-16");
     assert.equal(state(A,"2027-02-16").coveredUntil,"2027-03-31");assert.equal(state(A,"2027-02-16").state,"active");
   });
