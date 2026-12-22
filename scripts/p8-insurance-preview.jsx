@@ -78,7 +78,10 @@ window.fetch = async (input, options) => {
       detail: [{ loc: ['body', 'ncd'], msg: 'too long' }],
     }), { status: 422, headers: { 'Content-Type': 'application/json' } });
     const body = JSON.parse(options.body || '{}');
-    if (route.includes('/extract')) Object.assign(details.policy.result, body);
+    if (route.includes('/extract')) {
+      window.__P8_EXTRACT = { route, body };
+      Object.assign(details.policy.result, body);
+    }
     if (route.includes('/documents/') && route.endsWith('/review')) {
       const id = Number(route.split('/documents/')[1].split('/')[0]);
       const document = details.claim.result.documents.find(item => item.id === id);

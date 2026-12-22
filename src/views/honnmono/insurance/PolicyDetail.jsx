@@ -9,11 +9,11 @@ import { fillEmptyPolicyFields } from './viewLogic.js';
 const fields = [
   ['insurer', '保險公司'], ['policyNo', '保單號碼'], ['plateNo', '車牌'],
   ['coverStart', '保障開始日', 'date'], ['coverEnd', '保障到期日', 'date'],
+  ['coverType', '保障類型'], ['sourceNote', '資料來源'],
   ['thirdPartyLimit', '第三者責任額'], ['ownDamage', '自己的車輛損失'],
   ['ncd', '無索償折扣（NCD）'], ['excess', '墊底費'], ['claimsHotline', '索償熱線'],
 ];
-const initial = record => Object.fromEntries(['carId', 'insurer', 'policyNo', 'docType', 'plateNo',
-  'coverStart', 'coverEnd', 'thirdPartyLimit', 'ownDamage', 'ncd', 'excess', 'claimsHotline', 'note']
+const initial = record => Object.fromEntries(['carId', 'docType', ...fields.map(([key]) => key), 'note']
   .map(key => [key, key === 'note' ? record.staffNote || '' : record[key] ?? '']));
 
 export default function PolicyDetail({ record, options, reload, lang, onOpenEnquiry }) {

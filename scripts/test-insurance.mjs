@@ -22,7 +22,7 @@ const auth = { accessToken: 'fixture-token' };
 try {
   await api.listItems({ type: 'policy', status: 'uploaded', q: 'HM-1', page: 2, size: 30 }, auth);
   await api.getPolicy(7, auth);
-  await api.extractPolicy(7, { status: 'ready', insurer: 'Local' }, auth);
+  await api.extractPolicy(7, { status: 'ready', insurer: 'Local', coverType: 'Comprehensive', sourceNote: 'Schedule' }, auth);
   await api.getClaim(8, auth);
   await api.changeClaimStage(8, { status: 'received' }, auth);
   await api.requestClaimDocuments(8, { kinds: ['police_doc'], note: 'Resend' }, auth);
@@ -41,6 +41,10 @@ try {
     assert.equal(new URL(calls[0].url).searchParams.get('q'), 'HM-1');
     assert.deepEqual(JSON.parse(calls[9].options.body).quote, { insurer: 'Local', premium: '1000', cover: 'Third party', validUntil: '2026-12-31' });
     assert(calls.every(x => x.options.headers.Authorization === 'Bearer fixture-token'));
+  });
+  check('S3 posts the coverage and source as supplied by staff', () => {
+    assert.deepEqual(JSON.parse(calls[2].options.body),
+      { status: 'ready', insurer: 'Local', coverType: 'Comprehensive', sourceNote: 'Schedule' });
   });
   const blob = await api.fileBlob({ cfid: 'abc_123', name: 'my file.pdf' }, auth);
   const fileBytes = [...new Uint8Array(await blob.arrayBuffer())];

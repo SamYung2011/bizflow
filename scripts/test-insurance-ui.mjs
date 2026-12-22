@@ -68,6 +68,26 @@ export async function exerciseInsurance(check) {
       assert.equal(nextTab, '投保及續保');
       assert.match(selected, /HM-IQ-000003/);
     });
+    await page.goto(server.resolvedUrls.local[0] + 'scripts/p8-insurance-preview.html?scenario=policy-edit&lang=zh');
+    await page.waitForFunction(() => window.__P8_PREVIEW_READY);
+    const coverage = detail.getByLabel('保障類型');
+    const source = detail.getByLabel('資料來源');
+    const saved = [await coverage.inputValue(), await source.inputValue()];
+    check('review form restores existing coverage and source', () => {
+      assert.deepEqual(saved, ['第三者保險', '保單附表']);
+    });
+    await coverage.fill('綜合汽車保險（全保）');
+    await source.fill('保單附表及條款 · 第 1–3 頁');
+    const form = detail.locator('section').filter({ has: page.getByLabel('保障類型') });
+    if (process.env.SHOTS_DIR) await form.screenshot({ path: process.env.SHOTS_DIR + '/bizflow-entry.png' });
+    await detail.getByRole('button', { name: '標記已整理' }).click();
+    const submission = await (await page.waitForFunction(() => window.__P8_EXTRACT)).jsonValue();
+    check('edited values reach the real S3 request body', () => {
+      assert.equal(submission.route, 'policies/1/extract');
+      assert.equal(submission.body.coverType, '綜合汽車保險（全保）');
+      assert.equal(submission.body.sourceNote, '保單附表及條款 · 第 1–3 頁');
+      assert.equal(submission.body.status, 'ready');
+    });
     async function answers(scenario, heading) {
       await page.goto(server.resolvedUrls.local[0] + 'scripts/p8-insurance-preview.html?scenario=' + scenario + '&lang=zh');
       await page.waitForFunction(() => window.__P8_PREVIEW_READY);
