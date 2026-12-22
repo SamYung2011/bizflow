@@ -25,6 +25,7 @@ export default function PolicyDetail({ record, options, reload, lang, onOpenEnqu
     ...form, carId: form.carId ? Number(form.carId) : null,
     docType: form.docType || null, coverStart: form.coverStart || null,
     coverEnd: form.coverEnd || null, status,
+    coverType: form.coverType.trim() || null, sourceNote: form.sourceNote.trim() || null,
   }, options));
   return <div className="nb-detail">
     <header className="nb-detail-head"><div><span>{t('保單核對')}</span><h2>{t(record.region === 'hk' ? '香港保單' : '內地保單')} · #{record.id}</h2>

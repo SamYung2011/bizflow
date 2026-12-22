@@ -76,8 +76,8 @@ export async function exerciseInsurance(check) {
     check('review form restores existing coverage and source', () => {
       assert.deepEqual(saved, ['第三者保險', '保單附表']);
     });
-    await coverage.fill('綜合汽車保險（全保）');
-    await source.fill('保單附表及條款 · 第 1–3 頁');
+    await coverage.fill('  綜合汽車保險（全保）  ');
+    await source.fill('  保單附表及條款 · 第 1–3 頁  ');
     const form = detail.locator('section').filter({ has: page.getByLabel('保障類型') });
     if (process.env.SHOTS_DIR) await form.screenshot({ path: process.env.SHOTS_DIR + '/bizflow-entry.png' });
     await detail.getByRole('button', { name: '標記已整理' }).click();
@@ -88,6 +88,20 @@ export async function exerciseInsurance(check) {
       assert.equal(submission.body.sourceNote, '保單附表及條款 · 第 1–3 頁');
       assert.equal(submission.body.status, 'ready');
     });
+    for (const [label, status] of [['標記已整理', 'ready'], ['標記未能讀取', 'unreadable']]) {
+      await page.reload();
+      await page.waitForFunction(() => window.__P8_PREVIEW_READY);
+      await coverage.fill('');
+      await source.fill('');
+      await detail.getByRole('button', { name: label }).click();
+      const saved = await (await page.waitForFunction(() => window.__P8_EXTRACT)).jsonValue();
+      check('empty coverage and source are null on ' + status, () => {
+        assert.equal(saved.route, 'policies/1/extract');
+        assert.equal(saved.body.status, status);
+        assert.equal(saved.body.coverType, null);
+        assert.equal(saved.body.sourceNote, null);
+      });
+    }
     async function answers(scenario, heading) {
       await page.goto(server.resolvedUrls.local[0] + 'scripts/p8-insurance-preview.html?scenario=' + scenario + '&lang=zh');
       await page.waitForFunction(() => window.__P8_PREVIEW_READY);
