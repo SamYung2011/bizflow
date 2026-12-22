@@ -8,6 +8,11 @@ import { enquiryEventTitle } from './viewLogic.js';
 
 const changeLabels = { coverChoice: '想要的保障', ncd: '無索償折扣（NCD）',
   driverAge: '主要司機年齡', drivingYears: '駕駛年資', claimsRecord: '事故／索償紀錄' };
+function Answer({ label, children }) {
+  if (children == null || String(children).trim() === '') return null;
+  return <Line label={label}>{children}</Line>;
+}
+
 export default function EnquiryDetail({ record, options, reload, lang, onOpenPolicy }) {
   const { t } = useT();
   const action = useAction(reload);
@@ -27,14 +32,15 @@ export default function EnquiryDetail({ record, options, reload, lang, onOpenPol
     <ActionStatus action={action}/>
     <div className="nb-detail-grid"><UserCard user={record.user}/>
       <section className="nb-card"><h3>{t('本次詢價')}</h3>
-        <Line label={t('地區')}>{record.region && t(REGION[record.region])}</Line>
-        <Line label={t('製造年份')}>{record.vehicleYear}</Line>
-        <Line label={t('報價車輛')}>{record.carLabel}</Line>
-        <Line label={t('想要的保障')}>{t(({ third_party: '第三者保障', comprehensive: '綜合車保', agent_suggest: '請代理提供方案' })[record.coverChoice])}</Line>
-        <Line label={t('無索償折扣（NCD）')}>{record.ncd ? t(NCD[record.ncd] || record.ncd) : null}</Line>
-        <Line label={t('主要司機年齡')}>{record.driverAge}</Line>
-        <Line label={t('駕駛年資')}>{record.drivingYears}</Line>
-        <Line label={t('事故／索償紀錄')}>{record.claimsRecord ? t(CLAIMS_RECORD[record.claimsRecord] || record.claimsRecord) : null}</Line>
+        <Answer label={t('地區')}>{record.region && t(REGION[record.region])}</Answer>
+        <Answer label={t('製造年份')}>{record.vehicleYear}</Answer>
+        <Answer label={t('報價車輛')}>{record.carLabel}</Answer>
+        {record.region !== 'cn' && record.coverChoice &&
+          <Answer label={t('想要的保障')}>{t(({ third_party: '第三者保障', comprehensive: '綜合車保', agent_suggest: '請代理提供方案' })[record.coverChoice])}</Answer>}
+        <Answer label={t('無索償折扣（NCD）')}>{record.ncd ? t(NCD[record.ncd] || record.ncd) : null}</Answer>
+        <Answer label={t('主要司機年齡')}>{record.driverAge}</Answer>
+        <Answer label={t('駕駛年資')}>{record.drivingYears}</Answer>
+        <Answer label={t('事故／索償紀錄')}>{record.claimsRecord ? t(CLAIMS_RECORD[record.claimsRecord] || record.claimsRecord) : null}</Answer>
       </section></div>
     <div className="nb-detail-grid ins-spaced">
       <section className="nb-card"><h3>{t('車輛')}</h3>

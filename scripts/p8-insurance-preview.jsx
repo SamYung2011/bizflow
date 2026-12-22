@@ -17,6 +17,10 @@ const type = scenario.split('-')[0];
 const lists = { policy: structuredClone(policyList), claim: structuredClone(claimList), enquiry: structuredClone(enquiryList) };
 const details = { policy: structuredClone(policyDetail), claim: structuredClone(claimDetail), enquiry: structuredClone(enquiryDetail) };
 const record = details[type].result;
+if (scenario === 'claim-no-injury-answer') record.injury = null;
+if (scenario === 'enquiry-legacy') Object.assign(record, {
+  region: null, vehicleYear: null, ncd: '0%', driverAge: 35, drivingYears: 0, claimsRecord: 'one',
+});
 let previewScan;
 if (scenario === 'claim-preview') {
   const canvas = document.createElement('canvas'); canvas.width=2400; canvas.height=1500;

@@ -40,6 +40,9 @@ export async function exerciseInsurance(check) {
     async function capture(name) {
       if (process.env.SHOTS_DIR) await page.screenshot({ path: process.env.SHOTS_DIR + '/bizflow-' + name + '.png' });
     }
+    check('mainland enquiry hides default cover and unanswered questions', () => {
+      assert.doesNotMatch(summary, /想要的保障|無索償折扣|主要司機年齡|駕駛年資|事故／索償紀錄/);
+    });
     await capture('enquiry');
     await detail.getByRole('button', { name: /proposal.pdf/ }).click();
     const download = page.getByRole('dialog').getByText('下載文件');
@@ -65,6 +68,30 @@ export async function exerciseInsurance(check) {
       assert.equal(nextTab, '投保及續保');
       assert.match(selected, /HM-IQ-000003/);
     });
+    async function answers(scenario, heading) {
+      await page.goto(server.resolvedUrls.local[0] + 'scripts/p8-insurance-preview.html?scenario=' + scenario + '&lang=zh');
+      await page.waitForFunction(() => window.__P8_PREVIEW_READY);
+      const card = detail.locator('section').filter({ has: page.getByText(heading, { exact: true }) });
+      await card.waitFor();
+      await capture(scenario);
+      return card.locator('.nb-info-line').evaluateAll(rows => Object.fromEntries(
+        rows.map(row => [row.querySelector('span').textContent, row.querySelector('strong').textContent])));
+    }
+    const legacy = await answers('enquiry-legacy', '本次詢價');
+    check('legacy HK enquiry preserves cover and supplied answers including zero', () => {
+      assert.equal(legacy['想要的保障'], '綜合車保');
+      assert.equal(legacy['無索償折扣（NCD）'], '0%');
+      assert.equal(legacy['主要司機年齡'], '35');
+      assert.equal(legacy['駕駛年資'], '0');
+      assert.equal(legacy['事故／索償紀錄'], '過去三年一次');
+      assert(!('製造年份' in legacy) && !('地區' in legacy));
+    });
+    const current = await answers('claim-no-injury-answer', '事故資料');
+    check('claims without an injury answer omit the entire row', () => {
+      assert(!('是否有人受傷？' in current));
+    });
+    const old = await answers('claim-detail', '事故資料');
+    check('legacy claims keep the injury answer', () => assert.equal(old['是否有人受傷？'], '無人受傷'));
   } finally {
     await browser?.close();
     await server.close();
