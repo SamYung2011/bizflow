@@ -4017,6 +4017,19 @@ Object.assign(DICT_FR, {
 Object.assign(DICT_EN, {
   "APP 車保": "APP Insurance", "核對保單、跟進出險及報價": "Review policies, claims and quotes",
   "保單核對": "Policy review", "出險個案": "Claims", "報價詢價": "Quote enquiries",
+  "投保及續保": "Applications and renewals",
+  "本申請的保單": "Policies for this application",
+  "本申請的文件": "Files for this application",
+  "打開保單核對": "Open policy review",
+  "所屬申請": "Linked application",
+  "製造年份": "Year of manufacture",
+  "香港車保": "Hong Kong motor insurance",
+  "已提出": "Submitted",
+  "同事跟進中": "In progress",
+  "需要補充資料": "More information needed",
+  "已報價": "Quoted",
+  "保單核對中": "Policy under review",
+  "保單未能讀取": "Unreadable policy",
   "車保類型": "Insurance records", "狀態篩選": "Filter by status",
   "搜尋編號、姓名、車牌或電郵": "Search number, name, plate or email",
   "載入車保資料…": "Loading insurance records…", "沒有符合條件的紀錄": "No matching records",
@@ -4027,6 +4040,7 @@ Object.assign(DICT_EN, {
   "保單文件": "Policy files", "人工整理保單": "Enter policy details", "連結車輛": "Linked vehicle",
   "未連結": "Not linked", "文件類型": "Document type", "未選擇": "Not selected", "尚未選擇": "Not yet selected",
   "保險證書": "Insurance certificate", "保單": "Policy",
+  "保障類型": "Coverage type", "資料來源": "Source",
   "保險公司": "Insurer", "保單號碼": "Policy number",
   "保障開始日": "Cover starts", "保障到期日": "Cover ends",
   "第三者責任額": "Third-party limit", "自己的車輛損失": "Own vehicle damage",
@@ -4070,6 +4084,19 @@ Object.assign(DICT_EN, {
 Object.assign(DICT_FR, {
   "APP 車保": "Assurance APP", "核對保單、跟進出險及報價": "Vérifier les polices et suivre les sinistres et devis",
   "保單核對": "Vérification des polices", "出險個案": "Sinistres", "報價詢價": "Demandes de devis",
+  "投保及續保": "Souscriptions et renouvellements",
+  "本申請的保單": "Polices de cette demande",
+  "本申請的文件": "Documents de cette demande",
+  "打開保單核對": "Ouvrir la vérification de la police",
+  "所屬申請": "Demande associée",
+  "製造年份": "Année de fabrication",
+  "香港車保": "Assurance auto à Hong Kong",
+  "已提出": "Demande envoyée",
+  "同事跟進中": "En cours de traitement",
+  "需要補充資料": "Informations complémentaires requises",
+  "已報價": "Devis envoyé",
+  "保單核對中": "Vérification en cours",
+  "保單未能讀取": "Police illisible",
   "車保類型": "Dossiers d’assurance", "狀態篩選": "Filtrer par statut",
   "搜尋編號、姓名、車牌或電郵": "Rechercher un numéro, nom, plaque ou courriel",
   "載入車保資料…": "Chargement des dossiers d’assurance…", "沒有符合條件的紀錄": "Aucun dossier correspondant",
@@ -4080,6 +4107,7 @@ Object.assign(DICT_FR, {
   "保單文件": "Fichiers de police", "人工整理保單": "Saisir les détails de la police", "連結車輛": "Véhicule associé",
   "未連結": "Non associé", "文件類型": "Type de document", "未選擇": "Non sélectionné", "尚未選擇": "Pas encore choisi",
   "保險證書": "Certificat d’assurance", "保單": "Police",
+  "保障類型": "Type de garantie", "資料來源": "Source des informations",
   "保險公司": "Assureur", "保單號碼": "Numéro de police",
   "保障開始日": "Début de couverture", "保障到期日": "Fin de couverture",
   "第三者責任額": "Plafond tiers", "自己的車輛損失": "Dommages à son véhicule",
@@ -4465,6 +4493,24 @@ Object.assign(DICT_FR, {
 
 Object.assign(DICT_EN, PROMPT_COPY.en);
 Object.assign(DICT_FR, PROMPT_COPY.fr);
+Object.assign(DICT_EN, {
+  "App 訂單的發票電話": "Invoice phone used in the app",
+  "請輸入有效的發票電話": "Enter a valid invoice phone number",
+  "請對照原始發票確認電話。": "Verify the number on the original invoice.",
+  "無法載入 App 訂單資料": "Could not load app order information",
+  "儲存發票電話": "Save invoice phone",
+  "App 訂單歸屬反饋": "Reported app orders",
+  "標記已核實": "Mark as reviewed",
+});
+Object.assign(DICT_FR, {
+  "App 訂單的發票電話": "Téléphone de la facture utilisé dans l’application",
+  "請輸入有效的發票電話": "Saisissez un numéro de téléphone de facture valide",
+  "請對照原始發票確認電話。": "Vérifiez le numéro sur la facture d’origine.",
+  "無法載入 App 訂單資料": "Impossible de charger les informations de commande de l’application",
+  "儲存發票電話": "Enregistrer le téléphone de la facture",
+  "App 訂單歸屬反饋": "Commandes signalées dans l’application",
+  "標記已核實": "Marquer comme vérifiée",
+});
 for (const [dictionary, supportCopy] of [[DICT_EN, SUPPORT_CHARGE_COPY.en], [DICT_FR, SUPPORT_CHARGE_COPY.fr]]) {
   for (const [key, label] of Object.entries(supportCopy)) dictionary[key] ??= label;
 }
@@ -4584,3 +4630,45 @@ Object.assign(DICT_FR, {
   "已排期": "Planifiée",
   "已下架": "Hors ligne"
 });
+
+for (const [key, value] of Object.entries({
+  "App 產品登記待核實": "App product registrations to review",
+  "產品": "Product",
+  "購買渠道": "Purchase channel",
+  "網店": "Online store",
+  "經銷商": "Dealer",
+  "展覽／活動": "Event",
+  "其他": "Other",
+  "購買日期": "Purchase date",
+  "不記得": "Not remembered",
+  "訂單號碼": "Order number",
+  "購買電話": "Purchase phone",
+  "App 帳戶號碼": "App account phone",
+  "提交時間": "Submitted",
+  "預計保養到期日": "Estimated warranty end",
+  "保養到期日": "Warranty end",
+  "查看收據": "View receipt",
+  "確認": "Confirm",
+  "不通過": "Reject"
+})) DICT_EN[key] ??= value;
+
+for (const [key, value] of Object.entries({
+  "App 產品登記待核實": "Enregistrements de produits à vérifier",
+  "產品": "Produit",
+  "購買渠道": "Canal d’achat",
+  "網店": "Boutique en ligne",
+  "經銷商": "Revendeur",
+  "展覽／活動": "Événement",
+  "其他": "Autre",
+  "購買日期": "Date d’achat",
+  "不記得": "Date inconnue",
+  "訂單號碼": "Numéro de commande",
+  "購買電話": "Téléphone à l’achat",
+  "App 帳戶號碼": "Téléphone du compte",
+  "提交時間": "Date d’envoi",
+  "預計保養到期日": "Fin de garantie estimée",
+  "保養到期日": "Fin de garantie",
+  "查看收據": "Voir le justificatif",
+  "確認": "Confirmer",
+  "不通過": "Refuser"
+})) DICT_FR[key] ??= value;

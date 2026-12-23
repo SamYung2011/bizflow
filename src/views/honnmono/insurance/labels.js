@@ -1,6 +1,12 @@
 export const TYPES = [
-  ['policy', '保單核對'], ['claim', '出險個案'], ['enquiry', '報價詢價'],
+  ['policy', '保單核對'], ['claim', '出險個案'], ['enquiry', '投保及續保'],
 ];
+export const COVER_STAGE = {
+  cover_submitted: '已提出', cover_handling: '同事跟進中', cover_need_info: '需要補充資料',
+  cover_quoted: '已報價', cover_policy_review: '保單核對中', cover_policy_unreadable: '保單未能讀取',
+  cover_done: '已完成', cover_cancelled: '已取消',
+};
+export const REGION = { hk: '香港車保', cn: '港車北上' };
 export const POLICY_STATUS = {
   uploaded: '整理中', ready: '已整理', unreadable: '未能讀取',
   superseded: '已取代', removed: '已移除',

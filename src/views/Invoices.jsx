@@ -1,19 +1,34 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import "../../root-site/components/app-care-review.js"
+import React, { useState, useEffect, useMemo, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabaseClient.js'
 import { useAppContext } from '../context/AppContext.jsx'
 import { useT } from '../i18n.jsx'
 import { Icon } from '../components/Icon.jsx'
 import InvoiceEditModal from '../components/InvoiceEditModal.jsx'
+import { AppOrderReviews, ProductReviews } from '../components/AppOrderReview.jsx'
 import { copyTextWithFallback } from '../lib/clipboard.js'
 import { fmtInvNum, invoiceSource, formatNotes, insertInvoiceWithRetry } from '../lib/invoiceHelpers.js'
 import { deriveShippingStatus, isShippingTrackable, isProblematicShipping } from '../lib/shippingHelpers.js'
 import { toastError, toastSuccess, toastWarn } from '../lib/toast.js'
 import { appendCustomerImeiCodes, collectImeiCodesFromItems, collectInvalidImeiCodesFromItems, isDcAdaptorProLineItem } from '../lib/imei.js'
 import { makeInvoiceItem as mkItem, attachWarrantySnapshot } from '../lib/invoiceItems.js'
+import { normalizeAppOrderPhone } from '../../root-site/data/app-order-phone.js'
 
 // 多值字段拆分（與 App.jsx 內定義同步）
 const splitMulti = v => String(v || "").split(/\n+/).map(s => s.trim()).filter(Boolean)
+
+function CareReviews({ lang }) {
+  const mount = useRef(null)
+  useEffect(() => {
+    const block = document.createElement("app-care-review")
+    block.client = supabase
+    block.lang = lang
+    mount.current.append(block)
+    return () => block.remove()
+  }, [lang])
+  return <div ref={mount} />
+}
 
 export default function InvoicesView({
   // 共享數據 / 派生
@@ -27,7 +42,7 @@ export default function InvoicesView({
   handleUpgradePhysical,
   Badge,
 }) {
-  const { t } = useT()
+  const { t, lang } = useT()
   const {
     invoices, setInvoices,
     customers,
@@ -198,9 +213,15 @@ export default function InvoicesView({
       setSaving(false)
       return
     }
+    const customer = getCustomer(newInvoice.customerId)
+    const gid = customerGroups.idToGroup.get(newInvoice.customerId)
+    const virtual = gid ? customerGroups.virtualCustomers.find(v => v.id === gid) : null
+    const effective = { ...(virtual || customer), ...(newInvoice.fieldOverrides || {}) }
+    const orderPhone = normalizeAppOrderPhone(effective.phone || effective.phone_mainland)
     const { data, error } = await insertInvoiceWithRetry(supabase, (invNumber) => ({
       invoice_number: invNumber,
       customer_id: newInvoice.customerId || null,
+      app_order_phone: orderPhone,
       salesperson_id: newInvoice.salespersonId || null,
       date: new Date().toISOString().slice(0, 10),
       items: finalItems,
@@ -212,10 +233,6 @@ export default function InvoicesView({
       setInvoices(prev => [data[0], ...prev])
       queryClient.setQueryData(["bf", "invoices"], (old) => Array.isArray(old) ? [data[0], ...old] : [data[0]])
       setInvoiceGenerated(true)
-      const customer = getCustomer(newInvoice.customerId)
-      const gid = customerGroups.idToGroup.get(newInvoice.customerId)
-      const virtual = gid ? customerGroups.virtualCustomers.find(v => v.id === gid) : null
-      const effective = { ...(virtual || customer), ...(newInvoice.fieldOverrides || {}) }
       enterPrintFlow(data[0], effective, finalItems, products)
 
       const imeiSync = await appendCustomerImeiCodes({
@@ -494,6 +511,15 @@ export default function InvoicesView({
           <Icon name="search" size={15} />
           <input placeholder={t("搜尋發票 / 順豐單號...")} value={search} onChange={e => { setSearch(e.target.value); setVisibleInvoices(30); }} style={{ border: "none", background: "none", outline: "none", fontSize: 14, width: "100%" }} />
         </div>
+
+        <ProductReviews />
+        <AppOrderReviews onOpenInvoice={async (id) => {
+          const { data, error } = await supabase.from("invoices").select("*").eq("id", id).single()
+          if (error) toastError(t("無法載入 App 訂單資料"), { detail: error })
+          else setEditingInvoice(data)
+        }} />
+
+        <CareReviews lang={lang} />
 
         {/* 物流狀態 filter */}
         <div style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>

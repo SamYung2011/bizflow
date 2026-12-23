@@ -48,7 +48,7 @@ export default function ClaimDetail({ record, options, reload, lang }) {
         <Line label={t('事故位置')}>{record.location}</Line>
         <Line label={t('事故經過')}>{record.summary}</Line>
         <Line label={t('是否已通知保險公司？')}>{t(({ yes: '已自行通知', no: '尚未通知', unknown: '不確定' })[record.insurerNotified] || '尚未選擇')}</Line>
-        <Line label={t('是否有人受傷？')}>{t(({ none: '無人受傷', injured: '有人受傷', unknown: '不確定' })[record.injury] || '尚未選擇')}</Line>
+        {record.injury && <Line label={t('是否有人受傷？')}>{t(({ none: '無人受傷', injured: '有人受傷', unknown: '不確定' })[record.injury])}</Line>}
       </section></div>
     <section className="nb-card ins-spaced"><h3>{t('本次所選保單')}</h3>
       <Line label={t('保險公司')}>{record.policy?.insurer}</Line>

@@ -17,6 +17,10 @@ const type = scenario.split('-')[0];
 const lists = { policy: structuredClone(policyList), claim: structuredClone(claimList), enquiry: structuredClone(enquiryList) };
 const details = { policy: structuredClone(policyDetail), claim: structuredClone(claimDetail), enquiry: structuredClone(enquiryDetail) };
 const record = details[type].result;
+if (scenario === 'claim-no-injury-answer') record.injury = null;
+if (scenario === 'enquiry-legacy') Object.assign(record, {
+  region: null, vehicleYear: null, ncd: '0%', driverAge: 35, drivingYears: 0, claimsRecord: 'one',
+});
 let previewScan;
 if (scenario === 'claim-preview') {
   const canvas = document.createElement('canvas'); canvas.width=2400; canvas.height=1500;
@@ -74,7 +78,10 @@ window.fetch = async (input, options) => {
       detail: [{ loc: ['body', 'ncd'], msg: 'too long' }],
     }), { status: 422, headers: { 'Content-Type': 'application/json' } });
     const body = JSON.parse(options.body || '{}');
-    if (route.includes('/extract')) Object.assign(details.policy.result, body);
+    if (route.includes('/extract')) {
+      window.__P8_EXTRACT = { route, body };
+      Object.assign(details.policy.result, body);
+    }
     if (route.includes('/documents/') && route.endsWith('/review')) {
       const id = Number(route.split('/documents/')[1].split('/')[0]);
       const document = details.claim.result.documents.find(item => item.id === id);

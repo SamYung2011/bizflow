@@ -10,7 +10,7 @@ import { getClaim, getEnquiry, getPolicy, listItems } from '../../lib/insuranceA
 import ClaimDetail from './insurance/ClaimDetail.jsx';
 import EnquiryDetail from './insurance/EnquiryDetail.jsx';
 import PolicyDetail from './insurance/PolicyDetail.jsx';
-import { CLAIM_STATUS, ENQUIRY_STATUS, POLICY_STATUS, TYPES, labelFor } from './insurance/labels.js';
+import { COVER_STAGE, REGION, CLAIM_STATUS, ENQUIRY_STATUS, POLICY_STATUS, TYPES, labelFor } from './insurance/labels.js';
 import './northbound/northbound.css';
 import './insurance/insurance.css';
 
@@ -29,6 +29,12 @@ function Workspace({ session }) {
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState(null);
+  function selectRecord(nextType, id = null) {
+    setType(nextType);
+    setStatus('');
+    setPage(1);
+    setSelectedId(id);
+  }
   const list = useQuery({
     queryKey: ['appInsurance', session.user.email, 'list', type, status, q, page],
     queryFn: ({ signal }) => listItems({ type, status, q, page, size: PAGE_SIZE }, { ...options, signal }),
@@ -50,7 +56,7 @@ function Workspace({ session }) {
         <p>{t('核對保單、跟進出險及報價')}</p></header>
       <nav className="nb-filters ins-type-tabs" aria-label={t('車保類型')}>
         {TYPES.map(([value, label]) => <button type="button" key={value} aria-selected={type === value}
-          onClick={() => { setType(value); setStatus(''); setPage(1); setSelectedId(null); }}>{t(label)}</button>)}
+          onClick={() => selectRecord(value)}>{t(label)}</button>)}
       </nav>
       <label className="ins-status-filter">{t('狀態篩選')}<select value={status}
         onChange={event => { setStatus(event.target.value); setPage(1); }}>
@@ -68,9 +74,11 @@ function Workspace({ session }) {
               : rows.map(row => <button key={row.id} type="button"
                 className={selectedId === row.id ? 'nb-case is-selected' : 'nb-case'}
                 onClick={() => setSelectedId(row.id)}>
-                <span><strong>{row.number || (row.region === 'hk' ? t('香港保單') : t('內地保單')) + ` #${row.id}`}</strong></span>
+                <span><strong>{row.number || (row.region === 'hk' ? t('香港保單') : t('內地保單')) + ` #${row.id}`}</strong>
+                  {row.number && REGION[row.region] && <small> · {t(REGION[row.region])}</small>}
+                  {row.enquiryNo && <small> · {row.enquiryNo}</small>}</span>
                 <span className="nb-case-name">{[row.user?.nickname || row.user?.email || '—', row.plateNo || row.carLabel].filter(Boolean).join(' · ')}</span>
-                <span className="nb-case-meta">{t(labelFor(type, row.status))}</span>
+                <span className="nb-case-meta">{t(COVER_STAGE[row.stageKey] || labelFor(type, row.status))}</span>
                 <time>{formatFeedbackTime(row.lastActionAt, lang)}</time>
               </button>)}
       </div>
@@ -88,7 +96,8 @@ function Workspace({ session }) {
         : detail.isPending ? <p className="nb-loading">{t('載入車保詳情…')}</p>
           : detail.isError ? <div role="alert" className="nb-error">{t('載入失敗，請重試')}
             <button type="button" onClick={() => detail.refetch()}>{t('重試')}</button></div>
-            : <Detail key={`${type}-${selectedId}`} record={detail.data} options={options} reload={reload} lang={lang}/>}
+            : <Detail key={`${type}-${selectedId}`} record={detail.data} options={options} reload={reload} lang={lang}
+                onOpenPolicy={id => selectRecord('policy', id)} onOpenEnquiry={id => selectRecord('enquiry', id)}/>}
     </main>
     {profileUserId && <CustomerDrawer key={profileUserId} userId={profileUserId} options={options} employees={[]}
       onClose={() => setProfileUserId(null)} />}

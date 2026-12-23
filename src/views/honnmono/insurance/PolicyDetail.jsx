@@ -9,14 +9,14 @@ import { fillEmptyPolicyFields } from './viewLogic.js';
 const fields = [
   ['insurer', '保險公司'], ['policyNo', '保單號碼'], ['plateNo', '車牌'],
   ['coverStart', '保障開始日', 'date'], ['coverEnd', '保障到期日', 'date'],
+  ['coverType', '保障類型'], ['sourceNote', '資料來源'],
   ['thirdPartyLimit', '第三者責任額'], ['ownDamage', '自己的車輛損失'],
   ['ncd', '無索償折扣（NCD）'], ['excess', '墊底費'], ['claimsHotline', '索償熱線'],
 ];
-const initial = record => Object.fromEntries(['carId', 'insurer', 'policyNo', 'docType', 'plateNo',
-  'coverStart', 'coverEnd', 'thirdPartyLimit', 'ownDamage', 'ncd', 'excess', 'claimsHotline', 'note']
+const initial = record => Object.fromEntries(['carId', 'docType', ...fields.map(([key]) => key), 'note']
   .map(key => [key, key === 'note' ? record.staffNote || '' : record[key] ?? '']));
 
-export default function PolicyDetail({ record, options, reload, lang }) {
+export default function PolicyDetail({ record, options, reload, lang, onOpenEnquiry }) {
   const { t } = useT();
   const [form, setForm] = useState(() => initial(record));
   const action = useAction(reload);
@@ -25,11 +25,15 @@ export default function PolicyDetail({ record, options, reload, lang }) {
     ...form, carId: form.carId ? Number(form.carId) : null,
     docType: form.docType || null, coverStart: form.coverStart || null,
     coverEnd: form.coverEnd || null, status,
+    coverType: form.coverType.trim() || null, sourceNote: form.sourceNote.trim() || null,
   }, options));
   return <div className="nb-detail">
     <header className="nb-detail-head"><div><span>{t('保單核對')}</span><h2>{t(record.region === 'hk' ? '香港保單' : '內地保單')} · #{record.id}</h2>
       <p>{t(POLICY_STATUS[record.status] || record.status)}</p></div>
       <small>{t('最後動作')} {formatFeedbackTime(record.updatedAt, lang)}</small></header>
+    {record.enquiry && <button className="ins-link" type="button" onClick={() => onOpenEnquiry(record.enquiry.id)}>
+      {t('所屬申請')} {record.enquiry.enquiryNo}
+    </button>}
     <ActionStatus action={action} />
     <div className="nb-detail-grid"><UserCard user={record.user} />
       <section className="nb-card"><h3>{t('保單資料')}</h3>

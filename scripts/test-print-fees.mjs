@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { buildInvoiceDocument, toPrintableOrder } from '../root-site/bizflow/print/print-invoice.js';
+import { buildInvoiceDocument, toPrintableOrder } from '../supabase/functions/_shared/invoice-document/invoice-document.js';
 const source={order:{id:'own-test-order',date:'2026/10/13',customer:'Own print test'},detail:{orderNo:'DC129',paymentTotal:290,items:[{name:'Own test product',quantity:2,price:100}],fees:{shipping:40,deposit:60,service:5,discount:-15}}};
 const order=toPrintableOrder(source);
 let count=0;function check(label,run){run();console.log(`ok ${++count} - ${label}`);}
