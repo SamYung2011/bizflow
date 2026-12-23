@@ -16,3 +16,51 @@
 @media (max-width: 1100px) { .ins-workspace .nb-doc { grid-template-columns: 1fr; } }
 .ins-workspace .nb-timeline li > p { grid-column: 2; margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .ins-policy-link { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; justify-content: space-between; }
+
+.ins-renewal-launch { margin-top: 12px; font-weight: 600; color: #30425f; }
+.customer-drawer.ins-renewal { width: min(820px, 100vw); }
+.ins-renewal > header { gap: 14px; padding: 18px 24px; flex-wrap: wrap; }
+.ins-renewal > header div { margin-right: auto; overflow-wrap: anywhere; }
+.ins-renewal > header h2 { margin: 0; font-size: 20px; }
+.ins-renewal > header a { color: #365cbe; font-size: 13px; text-underline-offset: 3px; }
+.ins-renewal .customer-content { flex: 1; padding: 18px 24px; background: #f5f7fa; overscroll-behavior: contain; }
+.ins-renewal fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.renewal-card { padding: 18px 20px; box-shadow: 0 2px 5px #25304706; }
+.renewal-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.renewal-heading { padding-bottom: 12px; border-bottom: 1px solid #edf0f5; }
+.renewal-heading h3 { margin: 0 auto 0 0; overflow-wrap: anywhere; font-size: 16px; }
+.renewal-toggle { display: inline-flex; align-items: center; gap: 6px; margin-right: 6px; font-size: 12px; cursor: pointer; }
+.renewal-toggle input { appearance: none; margin: 0; width: 32px; height: 18px; border-radius: 12px; background: #a5afbe; cursor: pointer; }
+.renewal-toggle input::after { content: ''; display: block; width: 14px; height: 14px; margin: 2px; background: #fff; border-radius: 50%; }
+.renewal-toggle input:checked { background: #26775c; }
+.renewal-toggle input:checked::after { transform: translateX(14px); }
+.renewal-delete { color: #b43c36; }
+.renewal-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; margin-top: 12px; }
+.renewal-style { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.renewal-card .nb-field { margin: 0; min-width: 0; gap: 4px; }
+.renewal-card .nb-field :is(input,textarea,select) { width: 100%; min-width: 0; min-height: 34px; font-size: 13px; }
+.renewal-card .nb-field:has(textarea) { grid-column: 1 / -1; }
+.renewal-card .nb-field textarea { min-height: 54px; }
+.renewal-languages { display: flex; flex-wrap: wrap; gap: 4px; border-top: 1px solid #edf0f5; margin-top: 16px; padding-top: 14px; }
+.renewal-languages button { border-radius: 7px; border: 0; padding: 5px 16px; background: #f1f4f8; color: #53637c; font-size: 13px; }
+.renewal-languages button[aria-pressed=true] { background: #ffd12d; color: #253047; font-weight: 600; }
+.renewal-steps { margin-top: 12px; font-size: 13px; }
+.renewal-step { display: grid; grid-template-columns: 20px minmax(0, 1fr) minmax(0, 2fr) auto; align-items: end; gap: 8px; margin-top: 8px; }
+.renewal-step > span { line-height: 34px; color: #657087; text-align: center; }
+.renewal-card details { padding-top: 12px; margin-top: 14px; border-top: 1px solid #edf0f5; }
+.renewal-card summary { cursor: pointer; color: #405271; font-size: 13px; font-weight: 600; }
+.renewal-add { width: 100%; padding: 12px; border: 1px dashed #9ba9be; border-radius: 10px; color: #37537e; background: #fff; }
+.ins-renewal > footer { border-top: 1px solid #e7ebf1; padding: 14px 24px; display: flex; justify-content: flex-end; align-items: center; gap: 14px; color: #26775c; }
+.ins-renewal > footer button { min-width: 100px; }
+.renewal-message { background: #fff1ef; color: #a13c38; padding: 10px 24px; overflow-wrap: anywhere; }
+.renewal-message button { margin-left: 12px; }
+.renewal-card .renewal-message { margin-top: 12px; border-radius: 8px; padding: 10px 12px; }
+@media (max-width: 640px) {
+  .ins-renewal > header, .ins-renewal > footer, .ins-renewal .customer-content, .renewal-card { padding: 12px; }
+  .renewal-grid { grid-template-columns: minmax(0, 1fr); }
+  .renewal-style { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .renewal-heading h3 { width: 100%; }
+  .renewal-step { grid-template-columns: 18px minmax(0, 1fr) auto; }
+  .renewal-step label:nth-of-type(2) { grid-row: 2; grid-column: 2 / -1; }
+  .renewal-step button { grid-column: 3; grid-row: 1; }
+}

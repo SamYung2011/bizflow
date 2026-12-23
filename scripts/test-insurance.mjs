@@ -52,6 +52,26 @@ try {
     assert.deepEqual(fileBytes, [0, 255, 38]);
     assert(calls.at(-1).url.endsWith('/insurance/files/abc_123/my%20file.pdf'));
   });
+  const renewal = { revision: 4, partners: [{ enabled: true, 'zh-Hant': { name: 'Test' } }] };
+  await api.getHkRenewal(auth);
+  await api.saveHkRenewal(renewal, auth);
+  check('S12 and S13 use the same bridge path and POST the entire draft unchanged', () => {
+    const [read, save] = calls.slice(-2);
+    assert.equal(read.url, 'https://fixture.invalid/functions/v1/honnmono-admin/insurance/hk-renewal');
+    assert.equal(save.url, read.url);
+    assert.equal(read.options.method, 'GET');
+    assert.equal(read.options.body, undefined);
+    assert.equal(save.options.method, 'POST');
+    assert.deepEqual(JSON.parse(save.options.body), renewal);
+  });
+  const detail = [{ loc: ['body', 'partners', 1, 'url'], msg: 'must start with https://' }];
+  globalThis.fetch = async () => Response.json({ detail }, { status: 422 });
+  await assert.rejects(api.saveHkRenewal(renewal, auth), error => {
+    assert.equal(error.status, 422);
+    assert.deepEqual(error.detail, detail);
+    return true;
+  });
+  check('S13 preserves the raw validation detail and status', () => {});
   globalThis.fetch = async () => Response.json({ code: 409, des: 'Conflict', result: null });
   await assert.rejects(api.changeClaimStage(8, { status: 'received' }, auth), /Conflict/);
   check('nonzero legacy code preserves backend des for staff', () => {});
@@ -65,6 +85,37 @@ try {
   await assert.rejects(api.listItems({ type: 'policy' }, {}));
   check('missing session cannot reach the bridge', () => {});
 } finally { globalThis.fetch = originalFetch; }
+
+const renewalBundle = await build({ entryPoints: ['src/views/honnmono/insurance/renewalLogic.js'],
+  bundle: true, platform: 'node', format: 'esm', write: false });
+const { newPartner, movePartner, renewalErrors } = await import(
+  `data:text/javascript;base64,${Buffer.from(renewalBundle.outputFiles[0].text).toString('base64')}`);
+check('new cards have independent customer copy in all three languages and start hidden', () => {
+  const fresh = newPartner();
+  assert.equal(fresh.enabled, false);
+  assert.equal(fresh.theme, 'light');
+  assert(!('logo' in fresh));
+  for (const [language, code] of [['zh-Hant', '優惠碼'], ['zh-Hans', '优惠码'], ['en', 'Promo code']]) {
+    assert.deepEqual(Object.keys(fresh[language]).sort(), ['codeLabel', 'copied', 'flowLabel', 'licenseLabel', 'privacy', 'terms']);
+    assert.equal(fresh[language].codeLabel, code);
+    assert(Object.values(fresh[language]).every(Boolean));
+    fresh[language].codeLabel = '';
+    assert.equal(newPartner()[language].codeLabel, code);
+  }
+});
+check('move a card up or down without mutating the original list', () => {
+  const cards = ['first', 'second', 'third'];
+  assert.deepEqual(movePartner(cards, 1, -1), ['second', 'first', 'third']);
+  assert.deepEqual(movePartner(cards, 1, 1), ['first', 'third', 'second']);
+  assert.deepEqual(cards, ['first', 'second', 'third']);
+});
+check('loc separates card fields, nested step errors and whole-list errors', () => {
+  assert.deepEqual(renewalErrors([
+    { loc: ['body', 'partners', 1, 'url'], msg: 'bad link' },
+    { loc: ['body', 'partners', 0, 'en', 'steps', 2, 1], msg: 'missing' },
+    { loc: ['body', 'partners'], msg: 'too many' },
+  ]), { cards: { 1: ['url：bad link'], 0: ['en.steps.2.1：missing'] }, general: ['partners：too many'] });
+});
 
 const logicBundle = await build({ entryPoints: ['src/views/honnmono/insurance/viewLogic.js'],
   bundle: true, platform: 'node', format: 'esm', write: false });
