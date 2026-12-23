@@ -103,7 +103,7 @@ function Workspace({ session }) {
             : <Detail key={`${type}-${selectedId}`} record={detail.data} options={options} reload={reload} lang={lang}
                 onOpenPolicy={id => selectRecord('policy', id)} onOpenEnquiry={id => selectRecord('enquiry', id)}/>}
     </main>
-    {renewalOpen && <RenewalDrawer open={renewalOpen} options={options} onClose={() => setRenewalOpen(false)} />}
+    {renewalOpen && <RenewalDrawer options={options} onClose={() => setRenewalOpen(false)} />}
     {profileUserId && <CustomerDrawer key={profileUserId} userId={profileUserId} options={options} employees={[]}
       onClose={() => setProfileUserId(null)} />}
   </div>;

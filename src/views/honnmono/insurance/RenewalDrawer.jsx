@@ -10,7 +10,7 @@ function editorState({ partners, ...meta }) {
   return { ...meta, cards: partners.map((partner, id) => ({ id, partner })), nextId: partners.length };
 }
 
-export default function RenewalDrawer({ open, options, onClose }) {
+export default function RenewalDrawer({ options, onClose }) {
   const { t, lang } = useT();
   const client = useQueryClient(), dialog = useRef(null);
   const [draft, setDraft] = useState(null);
@@ -20,7 +20,7 @@ export default function RenewalDrawer({ open, options, onClose }) {
   const queryKey = ['appInsurance', options.operatorEmail, 'hkRenewal'];
   const query = useQuery({
     queryKey, queryFn: ({ signal }) => getHkRenewal({ ...options, signal }),
-    enabled: open, retry: false, gcTime: 0, staleTime: 0, refetchOnWindowFocus: false, refetchOnReconnect: false,
+    retry: false, gcTime: 0,
   });
 
   useEffect(() => {
@@ -80,7 +80,7 @@ export default function RenewalDrawer({ open, options, onClose }) {
       setDraft(editorState(result));
       setSaved(true);
     } catch (failure) {
-      if (failure.status === 422 && Array.isArray(failure.detail)) {
+      if (failure.status === 422) {
         setError(renewalErrors(failure.detail));
         requestAnimationFrame(() => dialog.current?.querySelector('[role="alert"]')?.scrollIntoView({ block: 'nearest' }));
       } else {

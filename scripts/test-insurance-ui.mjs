@@ -138,7 +138,8 @@ async function exerciseRenewal(page, origin, check) {
     'zh-Hant': { name: '中國平安保險（香港）', tag: '廣告', title: '香港車保專屬優惠', button: '前往平安投保',
       tip: '於平安網站輸入優惠碼 {code} 享優惠。' } };
   const second = { enabled: true, theme: 'dark', logo: 'gogox', url: 'https://example.invalid/gogox',
-    'zh-Hant': { name: 'GoGoX Insurance', title: 'GoGoX 車保續保', steps: [['填寫資料', '輸入優惠碼']] } };
+    'zh-Hant': { name: 'GoGoX Insurance', title: 'GoGoX 車保續保', steps: [['填寫資料', '輸入優惠碼']] },
+    en: { steps: [['Enter details', '']] } };
   const pageUrl = 'https://example.invalid/insurance/api/v1/hk-renewal';
   let data = { partners: [first, second], revision: 7, updatedBy: 'mia@example.test', updatedAt: 1798000000000, pageUrl };
   let reads = 0;
@@ -163,6 +164,7 @@ async function exerciseRenewal(page, origin, check) {
       posts.push(body);
       if (posts.length === 2) return reply(422, { detail: [
         { loc: ['body', 'partners', 1, 'url'], msg: 'must start with https://' },
+        { loc: ['body', 'partners', 1, 'zh-Hant', 'name'], msg: 'Input should be a valid string' },
       ] });
       if (posts.length === 3) {
         data = { ...data, revision: 9, updatedBy: 'alex@example.test', partners: [first] };
@@ -197,15 +199,35 @@ async function exerciseRenewal(page, origin, check) {
     assert.deepEqual(headings, [first['zh-Hant'].name, second['zh-Hant'].name]);
   });
   if (process.env.SHOTS_DIR) await page.screenshot({ path: process.env.SHOTS_DIR + '/renewal-drawer.png' });
-  await button(cards.nth(1), '英').click();
-  const empty = field(cards.nth(1), '名稱');
-  const translated = [await empty.inputValue(), await empty.getAttribute('placeholder'),
-    await cards.nth(1).locator('.renewal-step input').first().getAttribute('placeholder')];
-  check('untranslated names and steps use Traditional placeholders only', () =>
-    assert.deepEqual(translated, ['', second['zh-Hant'].name, '填寫資料']));
-  await button(cards.nth(1), '繁').click();
-  await cards.nth(1).getByRole('switch').uncheck();
-  await button(cards.nth(1), '上移').click();
+  const secondCard = cards.nth(1);
+  const steps = secondCard.locator('.renewal-steps');
+  const stepFields = () => steps.locator('input').evaluateAll(inputs =>
+    inputs.map(input => [input.value, input.getAttribute('placeholder')]));
+  await button(secondCard, '簡').click();
+  const missing = [await steps.locator('.renewal-step').count(), await steps.locator('[placeholder]').count()];
+  check('Simplified without steps has no rows or step placeholders', () => assert.deepEqual(missing, [0, 0]));
+  const placeholders = await Promise.all(['名稱', '標題'].map(label => field(secondCard, label).getAttribute('placeholder')));
+  check('Simplified name and title retain Traditional placeholders', () =>
+    assert.deepEqual(placeholders, [second['zh-Hant'].name, second['zh-Hant'].title]));
+  await button(secondCard, '加一步').click();
+  const rows = await steps.locator('.renewal-step').count();
+  const blank = await stepFields();
+  check('adding a Simplified step creates one blank row without placeholders', () => {
+    assert.equal(rows, 1);
+    assert.deepEqual(blank, [['', null], ['', null]]);
+  });
+  await field(steps, '標題').fill('填写资料');
+  await button(secondCard, '英').click();
+  const english = await stepFields();
+  check('existing English steps have no placeholders even for a blank description', () =>
+    assert.deepEqual(english, [['Enter details', null], ['', null]]));
+  const name = field(secondCard, '名稱');
+  const translated = [await name.inputValue(), await name.getAttribute('placeholder')];
+  check('untranslated English name retains its Traditional placeholder', () =>
+    assert.deepEqual(translated, ['', second['zh-Hant'].name]));
+  await button(secondCard, '繁').click();
+  await secondCard.getByRole('switch').uncheck();
+  await button(secondCard, '上移').click();
   const top = cards.first();
   await field(top, '優惠碼').fill('  OFFER  ');
   await button(top, '加一步').click();
@@ -218,21 +240,29 @@ async function exerciseRenewal(page, origin, check) {
   const cleaned = await field(top, '優惠碼').inputValue();
   check('S13 sends the full reordered list with the original revision and restores the saved response', () => {
     assert.deepEqual(posts[0], { revision: 7, partners: [
-      { ...second, enabled: false, promoCode: '  OFFER  ', 'zh-Hant': { ...second['zh-Hant'],
-        steps: [['填寫資料', '輸入優惠碼'], ['取得報價', '確認方案']] } }, first,
+      { ...second, enabled: false, promoCode: '  OFFER  ', 'zh-Hans': { steps: [['填写资料', '']] },
+        'zh-Hant': { ...second['zh-Hant'], steps: [['填寫資料', '輸入優惠碼'], ['取得報價', '確認方案']] } }, first,
     ] });
     assert.equal(cleaned, 'OFFER');
   });
-  await field(cards.nth(1), '主按鈕連結').fill('http://example.invalid');
+  await field(secondCard, '主按鈕連結').fill('http://example.invalid');
+  await name.fill('');
   await save.click();
-  await cards.nth(1).getByText('url：must start with https://', { exact: true }).waitFor();
+  await secondCard.getByText('url：must start with https://', { exact: true }).waitFor();
+  const nameError = await secondCard.getByRole('alert')
+    .getByText('zh-Hant.name：Input should be a valid string', { exact: true }).count();
   const misplaced = await top.getByRole('alert').count();
   check('raw 422 reason appears on the second card only', () => {
     assert.equal(posts[1].revision, 8);
     assert.equal(posts[1].partners[1].url, 'http://example.invalid');
     assert.equal(misplaced, 0);
   });
-  await field(cards.nth(1), '主按鈕連結').fill(first.url);
+  check('blank Traditional name is reported as zh-Hant.name on the affected card', () => {
+    assert.equal(posts[1].partners[1]['zh-Hant'].name, '');
+    assert.equal(nameError, 1);
+  });
+  await name.fill(first['zh-Hant'].name);
+  await field(secondCard, '主按鈕連結').fill(first.url);
   await save.click();
   await drawer.getByText('已有同事修改，請重新載入', { exact: true }).waitFor();
   await reload.click();

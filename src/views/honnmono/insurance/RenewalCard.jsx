@@ -16,9 +16,9 @@ function Field({ label, value, placeholder, onChange, multiline }) {
   </label>;
 }
 
-function Steps({ steps, fallback = [], onChange }) {
+function Steps({ steps, onChange }) {
   const { t } = useT();
-  const rows = steps ?? fallback.map(() => ['', '']);
+  const rows = steps ?? [];
   return <div className="renewal-steps">
     <div className="renewal-row"><strong>{t('步驟')}</strong>
       <button type="button" className="support-button" onClick={() => onChange([...rows, ['', '']])}>{t('加一步')}</button>
@@ -26,7 +26,7 @@ function Steps({ steps, fallback = [], onChange }) {
     {rows.map((pair, i) => <div key={i} className="renewal-step">
       <span>{i + 1}</span>
       {pair.map((text, j) => <Field key={j} label={j ? t('說明') : t('標題')} value={text}
-        placeholder={fallback[i]?.[j]} onChange={value => onChange(rows.map((row, index) =>
+        onChange={value => onChange(rows.map((row, index) =>
           index === i ? row.map((part, column) => column === j ? value : part) : row))} />)}
       <button type="button" className="support-button renewal-delete"
         onClick={() => onChange(rows.filter((_, index) => i !== index))}>{t('刪除')}</button>
@@ -74,7 +74,7 @@ export default function RenewalCard({ partner, index, total, errors, onChange, o
         aria-pressed={language === code} onClick={() => setLanguage(code)}>{label}</button>)}
     </div>
     <div className="renewal-grid">{main.map(localized)}</div>
-    <Steps steps={words.steps} fallback={fallback.steps} onChange={value => setWord('steps', value)} />
+    <Steps steps={words.steps} onChange={value => setWord('steps', value)} />
     <details><summary>{t('其他文字')}</summary><div className="renewal-grid">{extra.map(localized)}</div></details>
     {errors?.length > 0 && <div role="alert" className="renewal-message">
       {errors.map((message, i) => <div key={i}>{message}</div>)}</div>}
