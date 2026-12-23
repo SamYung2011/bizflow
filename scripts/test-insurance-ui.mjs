@@ -1,4 +1,4 @@
-// Execute the two cross-record links against the actual workspace and fixture bridge.
+// Exercise the actual insurance workspace against a fixture bridge.
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 import { pathToFileURL } from 'node:url';
@@ -126,8 +126,167 @@ export async function exerciseInsurance(check) {
     });
     const old = await answers('claim-detail', '事故資料');
     check('legacy claims keep the injury answer', () => assert.equal(old['是否有人受傷？'], '無人受傷'));
+    await exerciseRenewal(page, server.resolvedUrls.local[0], check);
   } finally {
     await browser?.close();
     await server.close();
+  }
+}
+
+async function exerciseRenewal(page, origin, check) {
+  const first = { enabled: true, theme: 'photo', url: 'https://example.invalid/pingan', promoCode: 'TESTCODE',
+    'zh-Hant': { name: '中國平安保險（香港）', tag: '廣告', title: '香港車保專屬優惠', button: '前往平安投保',
+      tip: '於平安網站輸入優惠碼 {code} 享優惠。' } };
+  const second = { enabled: true, theme: 'dark', logo: 'gogox', url: 'https://example.invalid/gogox',
+    'zh-Hant': { name: 'GoGoX Insurance', title: 'GoGoX 車保續保', steps: [['填寫資料', '輸入優惠碼']] } };
+  const pageUrl = 'https://example.invalid/insurance/api/v1/hk-renewal';
+  let data = { partners: [first, second], revision: 7, updatedBy: 'mia@example.test', updatedAt: 1798000000000, pageUrl };
+  let reads = 0;
+  const posts = [];
+  // The preview installs an in-page fetch fixture for S1–S11. Send only S12/S13 through page.route.
+  await page.addInitScript(() => {
+    const native = window.fetch.bind(window);
+    let current = native;
+    Object.defineProperty(window, 'fetch', { configurable: true, get: () => current, set(mock) {
+      current = (input, options) => String(input).endsWith('/insurance/hk-renewal')
+        ? native(input, options) : mock(input, options);
+    } });
+  });
+  await page.route('**/functions/v1/honnmono-admin/insurance/hk-renewal', route => {
+    const request = route.request();
+    const reply = (status, json) => route.fulfill({ status, json });
+    if (request.method() === 'GET') {
+      if (++reads === 1) return reply(500, { error: 'Unavailable' });
+    } else {
+      assert.equal(request.method(), 'POST');
+      const body = request.postDataJSON();
+      posts.push(body);
+      if (posts.length === 2) return reply(422, { detail: [
+        { loc: ['body', 'partners', 1, 'url'], msg: 'must start with https://' },
+      ] });
+      if (posts.length === 3) {
+        data = { ...data, revision: 9, updatedBy: 'alex@example.test', partners: [first] };
+        return reply(409, { detail: 'Renewal partners changed; reload before saving' });
+      }
+      if (posts.length === 4) return reply(500, { error: 'Unavailable' });
+      data = { ...data, ...structuredClone(body), revision: 8, updatedBy: 'fixture@example.test' };
+      data.partners[0] = { ...data.partners[0], promoCode: body.partners[0].promoCode.trim() };
+    }
+    return reply(200, { code: 0, result: data });
+  });
+  await page.goto(origin + 'scripts/p8-insurance-preview.html?scenario=policy-list&lang=zh');
+  await page.waitForFunction(() => window.__P8_PREVIEW_READY);
+  const drawer = page.getByRole('dialog', { name: '香港續保渠道' });
+  const button = (scope, name) => scope.getByRole('button', { name, exact: true });
+  const cards = drawer.locator('.renewal-card');
+  const save = button(drawer, '儲存');
+  const reload = button(drawer, '重新載入');
+  const field = (scope, label) => scope.getByLabel(label, { exact: true });
+  check('APP insurance does not fetch S12 on entry', () => assert.equal(reads, 0));
+  await button(page, '香港續保渠道').click();
+  await drawer.getByText('讀取失敗', { exact: true }).waitFor();
+  await reload.waitFor();
+  check('opening fetches once and shows the S12 failure with reload', () => assert.equal(reads, 1));
+  await reload.click();
+  await cards.nth(1).waitFor();
+  const link = drawer.getByRole('link', { name: '打開網頁' });
+  const preview = [await link.getAttribute('href'), await link.getAttribute('target')];
+  const headings = await cards.locator('h3').allTextContents();
+  check('S12 opens the public URL in a new tab and preserves partner order', () => {
+    assert.deepEqual(preview, [pageUrl, '_blank']);
+    assert.deepEqual(headings, [first['zh-Hant'].name, second['zh-Hant'].name]);
+  });
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: process.env.SHOTS_DIR + '/renewal-drawer.png' });
+  await button(cards.nth(1), '英').click();
+  const empty = field(cards.nth(1), '名稱');
+  const translated = [await empty.inputValue(), await empty.getAttribute('placeholder'),
+    await cards.nth(1).locator('.renewal-step input').first().getAttribute('placeholder')];
+  check('untranslated names and steps use Traditional placeholders only', () =>
+    assert.deepEqual(translated, ['', second['zh-Hant'].name, '填寫資料']));
+  await button(cards.nth(1), '繁').click();
+  await cards.nth(1).getByRole('switch').uncheck();
+  await button(cards.nth(1), '上移').click();
+  const top = cards.first();
+  await field(top, '優惠碼').fill('  OFFER  ');
+  await button(top, '加一步').click();
+  const step = top.locator('.renewal-step').last();
+  await field(step, '標題').fill('取得報價');
+  await field(step, '說明').fill('確認方案');
+  await save.click();
+  await drawer.getByText('已儲存', { exact: true }).waitFor();
+  await drawer.getByText(/最後修改：fixture@example.test · /).waitFor();
+  const cleaned = await field(top, '優惠碼').inputValue();
+  check('S13 sends the full reordered list with the original revision and restores the saved response', () => {
+    assert.deepEqual(posts[0], { revision: 7, partners: [
+      { ...second, enabled: false, promoCode: '  OFFER  ', 'zh-Hant': { ...second['zh-Hant'],
+        steps: [['填寫資料', '輸入優惠碼'], ['取得報價', '確認方案']] } }, first,
+    ] });
+    assert.equal(cleaned, 'OFFER');
+  });
+  await field(cards.nth(1), '主按鈕連結').fill('http://example.invalid');
+  await save.click();
+  await cards.nth(1).getByText('url：must start with https://', { exact: true }).waitFor();
+  const misplaced = await top.getByRole('alert').count();
+  check('raw 422 reason appears on the second card only', () => {
+    assert.equal(posts[1].revision, 8);
+    assert.equal(posts[1].partners[1].url, 'http://example.invalid');
+    assert.equal(misplaced, 0);
+  });
+  await field(cards.nth(1), '主按鈕連結').fill(first.url);
+  await save.click();
+  await drawer.getByText('已有同事修改，請重新載入', { exact: true }).waitFor();
+  await reload.click();
+  await drawer.getByText(/最後修改：alex@example.test/).waitFor();
+  const count = await cards.count();
+  check('409 reload replaces the stale draft with the other editor’s version', () => {
+    assert.equal(count, 1);
+    assert.equal(reads, 3);
+  });
+  await button(drawer, '新增合作方').click();
+  const added = cards.nth(1);
+  await added.getByText('新合作方').waitFor();
+  assert.equal(await added.getByRole('switch').isChecked(), false);
+  await added.locator('summary').click();
+  for (const [tab, expected] of [
+    ['繁', ['優惠碼', '已複製優惠碼', '了解續保流程', '持牌保險經紀公司 · 牌照編號', '服務條款', '私隱政策']],
+    ['簡', ['优惠码', '已复制优惠码', '了解续保流程', '持牌保险经纪公司 · 牌照编号', '服务条款', '隐私政策']],
+    ['英', ['Promo code', 'Promo code copied', 'How to renew', 'Licensed insurance broker · Licence no.', 'Terms of service', 'Privacy policy']],
+  ]) {
+    await button(added, tab).click();
+    const values = await Promise.all(['優惠碼標籤', '複製成功提示', '流程按鈕文字', '牌照標籤', '條款文字', '私隱文字']
+      .map(label => field(added, label).inputValue()));
+    check('new partner has all six public defaults in ' + tab, () => assert.deepEqual(values, expected));
+  }
+  await save.click();
+  await drawer.getByText('儲存失敗，請重試', { exact: true }).waitFor();
+  check('blank name reaches S13 and server failure keeps the edit available', () => {
+    assert.equal(posts[3].revision, 9);
+    assert.equal(posts[3].partners[1].theme, 'light');
+    assert.equal(posts[3].partners[1]['zh-Hant'].name, undefined);
+    assert(!('logo' in posts[3].partners[1]));
+  });
+  await button(added.locator('.renewal-heading'), '刪除').click();
+  assert.equal(await cards.count(), 1);
+  await page.keyboard.press('Escape');
+  await drawer.waitFor({ state: 'hidden' });
+  await button(page, '香港續保渠道').click();
+  await cards.first().waitFor();
+  await button(drawer, '關閉').click();
+  check('delete, Escape and reopen start a fresh S12 session', () => assert.equal(reads, 4));
+  for (const [lang, title, labels] of [
+    ['en', 'Hong Kong renewal partners', ['Traditional Chinese', 'Simplified Chinese', 'English']],
+    ['fr', 'Partenaires de renouvellement à Hong Kong', ['Chinois traditionnel', 'Chinois simplifié', 'Anglais']],
+  ]) {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(origin + 'scripts/p8-insurance-preview.html?scenario=policy-list&embed=1&lang=' + lang);
+    await button(page, title).click();
+    const panel = page.getByRole('dialog', { name: title });
+    await panel.locator('.renewal-card').waitFor();
+    const languages = await panel.locator('.renewal-languages button').allTextContents();
+    const fits = await panel.locator('.customer-content').evaluate(el => el.scrollWidth <= el.clientWidth);
+    check('narrow ' + lang + ' drawer shows localized tabs without horizontal scrolling', () => {
+      assert.deepEqual(languages, labels);
+      assert(fits);
+    });
   }
 }

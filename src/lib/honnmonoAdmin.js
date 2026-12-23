@@ -58,6 +58,7 @@ export async function callHonnmonoAdmin(
     if (subPath.startsWith('/northbound/')) {
       error.result = parsed?.result ?? parsed?.detail?.result;
     }
+    if (subPath.startsWith('/insurance/')) error.detail = parsed?.detail;
     throw error;
   }
   return parsed;

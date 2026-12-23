@@ -28,3 +28,5 @@ export const fileBlob = (item, options) => callHonnmonoAdmin(
   `${prefix}/files/${id(item.cfid)}/${id(item.name || 'file')}`,
   { ...options, responseType: 'blob' },
 );
+export const getHkRenewal = options => request('/hk-renewal', options);
+export const saveHkRenewal = (body, options) => request('/hk-renewal', options, body);

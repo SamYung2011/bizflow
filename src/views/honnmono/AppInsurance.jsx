@@ -10,6 +10,7 @@ import { getClaim, getEnquiry, getPolicy, listItems } from '../../lib/insuranceA
 import ClaimDetail from './insurance/ClaimDetail.jsx';
 import EnquiryDetail from './insurance/EnquiryDetail.jsx';
 import PolicyDetail from './insurance/PolicyDetail.jsx';
+import RenewalDrawer from './insurance/RenewalDrawer.jsx';
 import { COVER_STAGE, REGION, CLAIM_STATUS, ENQUIRY_STATUS, POLICY_STATUS, TYPES, labelFor } from './insurance/labels.js';
 import './northbound/northbound.css';
 import './insurance/insurance.css';
@@ -25,6 +26,7 @@ function Workspace({ session }) {
   const options = useMemo(() => ({ accessToken: session.access_token, operatorEmail: session.user.email }), [session.access_token, session.user.email]);
   const [type, setType] = useState('policy');
   const [status, setStatus] = useState('');
+  const [renewalOpen, setRenewalOpen] = useState(false);
   const [profileUserId, setProfileUserId] = useState(null);
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
@@ -53,7 +55,9 @@ function Workspace({ session }) {
   return <div className="nb-workspace ins-workspace">
     <aside className="nb-sidebar">
       <header><span className="nb-eyebrow">Honnmono APP</span><h1>{t('APP 車保')}</h1>
-        <p>{t('核對保單、跟進出險及報價')}</p></header>
+        <p>{t('核對保單、跟進出險及報價')}</p>
+        <button className="support-button ins-renewal-launch" type="button"
+          onClick={() => setRenewalOpen(true)}>{t('香港續保渠道')}</button></header>
       <nav className="nb-filters ins-type-tabs" aria-label={t('車保類型')}>
         {TYPES.map(([value, label]) => <button type="button" key={value} aria-selected={type === value}
           onClick={() => selectRecord(value)}>{t(label)}</button>)}
@@ -99,6 +103,7 @@ function Workspace({ session }) {
             : <Detail key={`${type}-${selectedId}`} record={detail.data} options={options} reload={reload} lang={lang}
                 onOpenPolicy={id => selectRecord('policy', id)} onOpenEnquiry={id => selectRecord('enquiry', id)}/>}
     </main>
+    {renewalOpen && <RenewalDrawer open={renewalOpen} options={options} onClose={() => setRenewalOpen(false)} />}
     {profileUserId && <CustomerDrawer key={profileUserId} userId={profileUserId} options={options} employees={[]}
       onClose={() => setProfileUserId(null)} />}
   </div>;
