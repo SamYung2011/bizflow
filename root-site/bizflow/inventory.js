@@ -563,7 +563,8 @@ function renderPanel(helpers) {
   if (state.tab === "itemMap") return renderItemMap({ ...helpers, liveReadOnly: itemMapReadOnly }, data.mappingProducts);
   if (state.tab === "shopify") return renderShopify(domainHelpers, data.mappingProducts);
   if (state.tab === "suppliers") return renderSuppliers(liveDomainHelpers);
-  if (state.tab === "pending") return renderPendingDeduction(liveDomainHelpers);
+  const pendingReadOnly = currentUser?.canManagePendingDeduction !== true || currentUser?.bizflowMainAccess !== true;
+  if (state.tab === "pending") return renderPendingDeduction({ ...helpers, liveReadOnly: pendingReadOnly });
   return renderProductsPanel(helpers);
 }
 

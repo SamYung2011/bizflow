@@ -613,7 +613,7 @@ function buildLiveDeductionPlan({ invoice, products, warehouses, stocks, aliases
 }
 
 export async function dismissLivePendingDeduction(invoiceId) {
-  const { client, currentUser } = await adminContext();
+  const { client, currentUser } = await adminContext("canManagePendingDeduction");
   const current = await client.from("invoices").select("id,notes").eq("id", invoiceId).maybeSingle();
   if (current.error || !current.data) {
     throw inventoryDomainWriteError(current.error?.message || "Invoice not found", "PENDING_INVOICE_NOT_FOUND");
@@ -642,7 +642,7 @@ export async function dismissLivePendingDeduction(invoiceId) {
 }
 
 export async function reviewLivePendingDeduction(invoiceId, { allowDuplicate = false, dryRun = false } = {}) {
-  const { client, currentUser } = await adminContext();
+  const { client, currentUser } = await adminContext("canManagePendingDeduction");
   const [invoiceResult, products, warehousesResult, stocks, aliases, movementsResult] = await Promise.all([
     client.from("invoices").select("id,invoice_number,status,items,notes,legacy_skip_deduct").eq("id", invoiceId).maybeSingle(),
     fetchAllTablePages({

@@ -34,13 +34,17 @@ function invalidationArguments(body, name) {
 assert.doesNotMatch(inventory, /liveReadOnly:\s*authenticated/,
   "login alone must no longer lock alias, supplier and pending writes");
 assert.match(inventory, /inventoryAdminReadOnly = currentUser\?\.isBfAdmin !== true \|\| currentUser\?\.bizflowMainAccess !== true/);
-for (const renderer of ["renderSuppliers", "renderPendingDeduction"]) {
-  assert.match(inventory, new RegExp(`${renderer}\\(liveDomainHelpers`), `${renderer} must receive the shared live admin gate`);
-}
+assert.match(inventory, /renderSuppliers\(liveDomainHelpers/, "renderSuppliers must receive the shared live admin gate");
+assert.match(inventory, /pendingReadOnly = currentUser\?\.canManagePendingDeduction !== true \|\| currentUser\?\.bizflowMainAccess !== true/);
+assert.match(inventory, /renderPendingDeduction\(\{ \.\.\.helpers, liveReadOnly: pendingReadOnly \}\)/, "pending must use its own permission gate");
 assert.match(writes, /currentUser\?\.\[permission\] !== true \|\| currentUser\?\.bizflowMainAccess !== true/,
   "the browser writer must enforce the same permission plus BizFlow-main gate");
 for (const alias of ["saveLiveInventoryAlias", "deleteLiveInventoryAlias", "verifyLiveInventoryAlias"]) {
   assert.match(functionBody(writes, alias), /adminContext\("canManageItemMap"\)/, `${alias} must use the item-map permission`);
+}
+
+for (const name of ["dismissLivePendingDeduction", "reviewLivePendingDeduction"]) {
+  assert.match(functionBody(writes, name), /adminContext\("canManagePendingDeduction"\)/, `${name} must use the pending-deduction permission`);
 }
 
 // C1: real CRUD + verify, exact legacy payload columns and invalidation.
