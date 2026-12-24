@@ -411,7 +411,8 @@ export function deriveAuthContext({ session, employee, bindings, companies, role
     bizflowMainAccess: employee.bizflow_main_access === true,
     mustChangePassword: employee.must_change_password === true,
     canShip: isBfAdmin || employee.can_ship === true,
-    canViewRevenue: isBfAdmin || employee.can_view_revenue === true
+    canViewRevenue: isBfAdmin || employee.can_view_revenue === true,
+    canManageItemMap: isBfAdmin || employee.can_manage_item_map === true
   };
   context.hasPermission = (key) => hasPermission(context, key);
   return context;

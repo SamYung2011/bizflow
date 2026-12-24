@@ -20,11 +20,11 @@ export class ShopifyCatalogWriteError extends Error {
   }
 }
 
-async function adminContext() {
+async function adminContext(permission = "isBfAdmin") {
   const [client, session, currentUser] = await Promise.all([
     getSupabaseClient(), getSession(), getCurrentUser()
   ]);
-  if (!client || !session?.user || currentUser?.isBfAdmin !== true || currentUser?.bizflowMainAccess !== true) {
+  if (!client || !session?.user || currentUser?.[permission] !== true || currentUser?.bizflowMainAccess !== true) {
     throw new ShopifyCatalogWriteError("BizFlow administrator required", { code: "SHOPIFY_ADMIN_REQUIRED" });
   }
   return { client, currentUser };
@@ -405,7 +405,7 @@ function aliasPayload(draft) {
 }
 
 export async function saveLiveInventoryAlias(draft) {
-  const { client } = await adminContext();
+  const { client } = await adminContext("canManageItemMap");
   const payload = aliasPayload(draft);
   if (!payload.alias_name) throw inventoryDomainWriteError("Alias name is required", "INVENTORY_ALIAS_NAME_REQUIRED");
   const query = draft?.id
@@ -418,7 +418,7 @@ export async function saveLiveInventoryAlias(draft) {
 }
 
 export async function deleteLiveInventoryAlias(aliasId) {
-  const { client } = await adminContext();
+  const { client } = await adminContext("canManageItemMap");
   const removed = await client.from("line_item_aliases").delete().eq("id", aliasId);
   if (removed.error) throw inventoryDomainWriteError(removed.error.message, "INVENTORY_ALIAS_DELETE_FAILED");
   await invalidateLiveTables("line_item_aliases");
@@ -426,7 +426,7 @@ export async function deleteLiveInventoryAlias(aliasId) {
 }
 
 export async function verifyLiveInventoryAlias(aliasId) {
-  const { client } = await adminContext();
+  const { client } = await adminContext("canManageItemMap");
   const verified = await client.from("line_item_aliases")
     .update({ verified: true, updated_at: new Date().toISOString() })
     .eq("id", aliasId)

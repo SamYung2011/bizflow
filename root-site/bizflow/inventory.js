@@ -559,7 +559,8 @@ function renderPanel(helpers) {
   const domainHelpers = { ...helpers, liveReadOnly };
   const inventoryAdminReadOnly = currentUser?.isBfAdmin !== true || currentUser?.bizflowMainAccess !== true;
   const liveDomainHelpers = { ...helpers, liveReadOnly: inventoryAdminReadOnly };
-  if (state.tab === "itemMap") return renderItemMap(liveDomainHelpers, data.mappingProducts);
+  const itemMapReadOnly = currentUser?.canManageItemMap !== true || currentUser?.bizflowMainAccess !== true;
+  if (state.tab === "itemMap") return renderItemMap({ ...helpers, liveReadOnly: itemMapReadOnly }, data.mappingProducts);
   if (state.tab === "shopify") return renderShopify(domainHelpers, data.mappingProducts);
   if (state.tab === "suppliers") return renderSuppliers(liveDomainHelpers);
   if (state.tab === "pending") return renderPendingDeduction(liveDomainHelpers);

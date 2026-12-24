@@ -34,11 +34,14 @@ function invalidationArguments(body, name) {
 assert.doesNotMatch(inventory, /liveReadOnly:\s*authenticated/,
   "login alone must no longer lock alias, supplier and pending writes");
 assert.match(inventory, /inventoryAdminReadOnly = currentUser\?\.isBfAdmin !== true \|\| currentUser\?\.bizflowMainAccess !== true/);
-for (const renderer of ["renderItemMap", "renderSuppliers", "renderPendingDeduction"]) {
+for (const renderer of ["renderSuppliers", "renderPendingDeduction"]) {
   assert.match(inventory, new RegExp(`${renderer}\\(liveDomainHelpers`), `${renderer} must receive the shared live admin gate`);
 }
-assert.match(writes, /currentUser\?\.isBfAdmin !== true \|\| currentUser\?\.bizflowMainAccess !== true/,
-  "the browser writer must enforce the same admin plus BizFlow-main gate");
+assert.match(writes, /currentUser\?\.\[permission\] !== true \|\| currentUser\?\.bizflowMainAccess !== true/,
+  "the browser writer must enforce the same permission plus BizFlow-main gate");
+for (const alias of ["saveLiveInventoryAlias", "deleteLiveInventoryAlias", "verifyLiveInventoryAlias"]) {
+  assert.match(functionBody(writes, alias), /adminContext\("canManageItemMap"\)/, `${alias} must use the item-map permission`);
+}
 
 // C1: real CRUD + verify, exact legacy payload columns and invalidation.
 const aliasSave = functionBody(writes, "saveLiveInventoryAlias");
