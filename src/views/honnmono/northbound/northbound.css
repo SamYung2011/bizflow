@@ -48,6 +48,9 @@
 .nb-info-line { display: flex; justify-content: space-between; gap: 15px; border-top: 1px solid #f0f2f6; padding: 9px 0; font-size: 12px; }
 .nb-info-line span { color: #8490a1; flex-shrink: 0; }
 .nb-info-line strong { text-align: right; font-weight: 550; overflow-wrap: anywhere; }
+.nb-info-line .nb-inline-edit { flex: 1; min-width: 0; }
+.nb-info-line .nb-inline-edit .nb-field { margin: 0; }
+.nb-info-line .nb-alert { margin: 0; }
 .nb-detail-grid + .nb-card { margin-top: 16px; }
 .nb-timeline { list-style: none; margin: 0; padding: 0 0 0 4px; }
 .nb-timeline li { display: grid; grid-template-columns: 17px minmax(0, 1fr); gap: 3px 8px; align-items: center; min-height: 30px; color: #9ba4b1; }

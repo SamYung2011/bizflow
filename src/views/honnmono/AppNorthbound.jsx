@@ -3,7 +3,7 @@ import React, { useMemo, useState } from 'react';
 import AssistUserSearch from './northbound/AssistUserSearch.jsx';
 import CustomerDrawer from './support/CustomerDrawer.jsx';
 import './support/support.css';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useT } from '../../i18n.jsx';
 import { formatFeedbackTime } from '../../lib/honnmonoAdmin.js';
 import { getCase, listCases } from '../../lib/northboundApi.js';
@@ -17,6 +17,7 @@ const FILTERS = [['open', '進行中'], ['done', '已完成'], ['all', '全部']
 
 function Workspace({ session }) {
   const visible = useAppEmbedVisible();
+  const queryClient = useQueryClient();
   const { t, lang } = useT();
   const options = useMemo(() => ({ accessToken: session.access_token, operatorEmail: session.user.email }), [session.access_token, session.user.email]);
   const [status, setStatus] = useState('open');
@@ -79,7 +80,8 @@ function Workspace({ session }) {
         : detail.isPending ? <p className="nb-loading">{t('載入案件詳情…')}</p>
           : detail.isError ? <div role="alert" className="nb-error">{t('載入失敗，請重試')}
             <button type="button" onClick={() => detail.refetch()}>{t('重試')}</button></div>
-            : <CaseDetail key={selectedId} record={detail.data} options={options} reload={reload} lang={lang} />}
+            : <CaseDetail key={selectedId} record={detail.data} options={options} reload={reload} lang={lang}
+              onRecord={value => queryClient.setQueryData(['appNorthbound', session.user.email, 'detail', selectedId], value)} />}
     </main>
     {profileUserId && <CustomerDrawer key={profileUserId} userId={profileUserId} options={options} employees={[]}
       onClose={() => setProfileUserId(null)} />}

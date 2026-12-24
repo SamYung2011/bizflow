@@ -18,6 +18,7 @@ export const requestDocuments = (id, body, options) => request(`/cases/${encodeU
 export const reviewDocument = (id, docId, body, options) =>
   request(`/cases/${encodeURIComponent(id)}/documents/${encodeURIComponent(docId)}/review`, options, body);
 export const addNotice = (id, body, options) => request(`/cases/${encodeURIComponent(id)}/notice`, options, body);
+export const editCase = (id, body, options) => request(`/cases/${encodeURIComponent(id)}/edit`, options, body);
 export const updateFlags = (id, body, options) => request(`/cases/${encodeURIComponent(id)}/flags`, options, body);
 
 // Fetch protected bytes through the same bridge; never expose Shenzhen URLs in the page.

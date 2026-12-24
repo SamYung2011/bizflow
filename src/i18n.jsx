@@ -4628,6 +4628,9 @@ Object.assign(DICT_FR, { '最近發訊': 'Dernier message' });
 Object.assign(DICT_EN, { '開啟原檔': 'Open original' });
 Object.assign(DICT_FR, { '開啟原檔': 'Ouvrir l’original' });
 
+Object.assign(DICT_EN, { '雙擊修改': 'Double-click to edit', '車輛品牌': 'Vehicle brand' });
+Object.assign(DICT_FR, { '雙擊修改': 'Double-cliquez pour modifier', '車輛品牌': 'Marque du véhicule' });
+
 Object.assign(DICT_EN, {
   "搜尋姓名、電郵、電話、編號或備註": "Search name, email, phone, ID or notes",
   "搜尋姓名、電郵、電話、編號、車牌或備註": "Search name, email, phone, ID, plate or notes",

@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useT } from '../../../i18n.jsx';
 import { formatFeedbackTime } from '../../../lib/honnmonoAdmin.js';
 import * as api from '../../../lib/northboundApi.js';
+import { DriverFields, driverBody, fieldLimit, initialDrivers } from './AssistForm.jsx';
 import Files from './Files.jsx';
 import FilePreview from './FilePreview.jsx';
 import { KINDS, KIND_LABELS, RESULT_LABELS, STAGES, STAGE_LABELS, TYPE_LABELS } from './labels.js';
@@ -12,6 +13,53 @@ const parseTri = value => value === '' ? null : value === 'true';
 
 function Line({ label, value }) {
   return <div className="nb-info-line"><span>{label}</span><strong>{display(value)}</strong></div>;
+}
+
+function EditLine({ label, value, save, start, body, control }) {
+  const { t } = useT();
+  const [draft, setDraft] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const saving = useRef(false);
+  const box = useRef(null);
+  const editing = draft !== null;
+  useEffect(() => { if (editing) box.current.querySelector('input, select').focus(); }, [editing]);
+  if (!save) return <Line label={label} value={value} />;
+
+  async function commit(leaving) {
+    if (saving.current || draft === null) return;
+    const invalid = box.current.querySelector(':invalid');
+    if (invalid) {
+      if (leaving) setDraft(null); else invalid.reportValidity();
+      return;
+    }
+    const request = body(draft);
+    if (!request || JSON.stringify(request) === JSON.stringify(body(start()))) { setDraft(null); return; }
+    saving.current = true; setBusy(true); setError('');
+    try { await save(request); }
+    catch { setError(t('操作失敗，請重試')); }
+    setDraft(null); saving.current = false; setBusy(false);
+  }
+  function keyDown(event) {
+    if (event.key === 'Enter') { event.preventDefault(); commit(false); }
+    if (event.key === 'Escape' && !saving.current) setDraft(null);
+  }
+  return <div className="nb-info-line"><span>{label}</span>
+    {editing ? <fieldset ref={box} className="assist-fields nb-inline-edit" disabled={busy} onKeyDown={keyDown}
+      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) commit(true); }}>
+      {control(draft, setDraft)}</fieldset>
+      : <strong title={t('雙擊修改')} onDoubleClick={() => { setError(''); setDraft(start()); }}>{display(value)}</strong>}
+    {error && <small role="alert" className="nb-alert">{error}</small>}
+  </div>;
+}
+
+function TextLine({ label, value, limit, field, save, required = false }) {
+  const [group, key] = field;
+  return <EditLine label={label} value={value} save={save} start={() => value || ''}
+    body={text => ({ [group]: { [key]: text } })}
+    control={(text, setText) => <span className="nb-field"><input aria-label={label} maxLength={limit}
+      required={required} pattern={required ? '.*\\S.*' : undefined}
+      value={text} onChange={event => setText(event.target.value)} /></span>} />;
 }
 
 function TriSelect({ label, value, onChange, t }) {
@@ -39,7 +87,7 @@ function Timeline({ record, t, lang }) {
   </section>;
 }
 
-export default function CaseDetail({ record, options, reload, lang, readOnly = false }) {
+export default function CaseDetail({ record, options, reload, lang, readOnly = false, onRecord }) {
   const { t } = useT();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -54,6 +102,9 @@ export default function CaseDetail({ record, options, reload, lang, readOnly = f
   const [notice, setNotice] = useState('');
   const [flagEdits, setFlagEdits] = useState({});
   const v2 = record.formVersion === 2;
+  const save = onRecord && !readOnly ? async body => onRecord(await api.editCase(record.id, body, options)) : null;
+  const saved = record.persons || [];
+  const vehicle = record.vehicle || {};
   const requestKinds = v2 ? Object.entries(KIND_LABELS).filter(([kind]) =>
     record.persons?.length || !['driver_doc', 'driver_declaration'].includes(kind)) : KINDS;
   const flags = {
@@ -80,21 +131,30 @@ export default function CaseDetail({ record, options, reload, lang, readOnly = f
     {success && <p role="status" className="nb-success">{success}</p>}
     <div className="nb-detail-grid">
       <section className="nb-card"><h3>{t('申請人')}</h3>
-        <Line label={t('姓名')} value={record.applicant?.name} />
+        <TextLine label={t('姓名')} value={record.applicant?.name} limit={fieldLimit('name')} field={['applicant', 'name']} save={save} />
         {v2 && <>
-          <Line label={t('香港身份證號碼')} value={record.applicant?.idNo} />
-          <Line label={t('回鄉證號碼')} value={record.applicant?.hrpNo} />
+          <TextLine label={t('香港身份證號碼')} value={record.applicant?.idNo} limit={fieldLimit('idNo')} field={['applicant', 'idNo']} save={save} />
+          <TextLine label={t('回鄉證號碼')} value={record.applicant?.hrpNo} limit={fieldLimit('hrpNo')} field={['applicant', 'hrpNo']} save={save} />
         </>}
-        <Line label={t('香港電話')} value={record.applicant?.phoneHk} />
-        <Line label={t('內地電話')} value={record.applicant?.phoneCn} />
-        <Line label={t('香港聯絡地址')} value={record.applicant?.addressHk} />
+        <TextLine label={t('香港電話')} value={record.applicant?.phoneHk} limit={fieldLimit('phoneHk')} field={['applicant', 'phoneHk']} save={save} />
+        <TextLine label={t('內地電話')} value={record.applicant?.phoneCn} limit={fieldLimit('phoneCn')} field={['applicant', 'phoneCn']} save={save} />
+        <TextLine label={t('香港聯絡地址')} value={record.applicant?.addressHk} limit={fieldLimit('addressHk')} field={['applicant', 'addressHk']} save={save} />
         <Line label={t('使用者電郵')} value={record.user?.email} />
       </section>
       <section className="nb-card"><h3>{t('申請車輛')}</h3>
-        <Line label={t('車牌')} value={record.vehicle?.plateNo} />
-        <Line label={t('品牌與車款')} value={[record.vehicle?.brand, record.vehicle?.model].filter(Boolean).join(' ')} />
-        <Line label={t('車輛顏色')} value={record.vehicle?.color} />
-        <Line label={t('指定司機配置')} value={record.driverMode} />
+        <TextLine label={t('車牌')} value={vehicle.plateNo} limit={255} field={['vehicle', 'plateNo']} save={save} required />
+        <EditLine label={t('品牌與車款')} value={[vehicle.brand, vehicle.model].filter(Boolean).join(' ')} save={save}
+          start={() => ({ brand: vehicle.brand || '', model: vehicle.model || '' })}
+          body={value => ({ vehicle: Object.fromEntries(Object.entries(value).filter(([key, text]) => text !== (vehicle[key] || ''))) })}
+          control={(value, setValue) => <>{[['brand', t('車輛品牌')], ['model', t('車款')]].map(([key, label]) =>
+            <span className="nb-field" key={key}><input aria-label={label} maxLength={255} value={value[key]}
+              onChange={event => setValue({ ...value, [key]: event.target.value })} /></span>)}</>} />
+        <TextLine label={t('車輛顏色')} value={vehicle.color} limit={100} field={['vehicle', 'color']} save={save} />
+        <EditLine label={t('指定司機配置')} value={record.driverMode} save={save}
+          start={() => ({ driverMode: record.driverMode || '1+1', drivers: initialDrivers(saved) })}
+          body={value => driverBody(value.driverMode, value.drivers, saved)}
+          control={(value, setValue) => <DriverFields driverMode={value.driverMode} drivers={value.drivers} saved={saved}
+            onMode={driverMode => setValue({ ...value, driverMode })} onDrivers={drivers => setValue({ ...value, drivers })} />} />
         {(record.persons || []).map((person, index) => <React.Fragment key={person.id}>
           <Line label={t('指定司機 {number}', { number: index + 1 })}
             value={`${person.name}${person.idNo ? ` · ${person.idNo}` : ''}`} />

@@ -128,6 +128,14 @@ export function installAssistFixture() {
         if (row.formVersion === 2) row.documentRequirements = requirements(persons);
         return ok(row);
       }
+      if (action==='/edit') {
+        if (new URLSearchParams(location.search).has('editFail')) return Response.json({code:422,des:'Invalid'},{status:422});
+        await new Promise(resolve => setTimeout(resolve, 150));
+        const persons = body.persons?.map((person, sort) => ({ ...person, id: person.id || (nextDriverId += 12), sort }));
+        Object.assign(row, { applicant: { ...row.applicant, ...body.applicant }, vehicle: { ...row.vehicle, ...body.vehicle },
+          driverMode: body.driverMode ?? row.driverMode, persons: persons ?? row.persons });
+        return ok(row);
+      }
       if (action==='/upload') return ok({filelist:body.filelist.map(item=>{const cfid=`assist-file-${fileId++}`;files.set(cfid,item);return{...item,cfid,cfinfo:{url:`/functions/v1/honnmono-admin/support/upload/${cfid}`,method:'POST'}};})});
       if (action==='/documents') { const file=files.get(body.cfid);const doc={...body,id:docId++,name:file.filename,mime:file.mime,size:file.size,status:'uploaded',version:1,createdAt:now};row.documents.push(doc);return ok(doc); }
       if (/^\/documents\/\d+\/remove$/.test(action)) { const doc=row.documents.find(item=>item.id===Number(action.split('/')[2]));doc.status='removed';return ok(doc); }
