@@ -43,6 +43,16 @@ for (const alias of ["saveLiveInventoryAlias", "deleteLiveInventoryAlias", "veri
   assert.match(functionBody(writes, alias), /adminContext\("canManageItemMap"\)/, `${alias} must use the item-map permission`);
 }
 
+for (const name of ["uploadLiveInventoryImage", "updateBizflowOnlyInventoryProduct"]) {
+  assert.match(functionBody(writes, name), /adminContext\("canManageProducts"\)/, `${name} must use the product permission`);
+}
+assert.match(functionBody(writes, "invokeCatalog"), /PRODUCT_ACTIONS\.includes\(action\) \? "canManageProducts" : "isBfAdmin"/,
+  "only the product actions use the product permission; delete, binding and mapping stay admin-only");
+for (const name of ["deleteLiveInventoryProduct", "createLiveInventorySupplier"]) {
+  assert.doesNotMatch(functionBody(writes, name), /canManageProducts/, `${name} must stay admin-only`);
+}
+assert.match(inventory, /renderShopify\(liveDomainHelpers/, "the Shopify tab keeps the admin gate");
+
 for (const name of ["dismissLivePendingDeduction", "reviewLivePendingDeduction"]) {
   assert.match(functionBody(writes, name), /adminContext\("canManagePendingDeduction"\)/, `${name} must use the pending-deduction permission`);
 }

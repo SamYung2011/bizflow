@@ -283,10 +283,14 @@ function imageErrorText(lang, error) {
   return pageT(lang, "inventory.image.error.upload");
 }
 
+function canManageProducts() {
+  return currentUser?.canManageProducts === true && currentUser?.bizflowMainAccess === true;
+}
+
 function syncShopifyWriteAccess() {
   const access = inventoryWriteAccess({
     authenticated,
-    isAdmin: currentUser?.isBfAdmin === true,
+    isAdmin: canManageProducts(),
     checking: shopifyHealthChecking,
     health: shopifyHealth,
   });
@@ -512,7 +516,7 @@ function renderAddProductModal(helpers) {
 function renderWriteStatus(helpers) {
   if (!authenticated) return "";
   const { escapeHtml, lang } = helpers;
-  const admin = currentUser?.isBfAdmin === true;
+  const admin = canManageProducts();
   const { checking, ready } = inventoryWriteAccess({
     authenticated, isAdmin: admin, checking: shopifyHealthChecking, health: shopifyHealth,
   });
@@ -561,7 +565,7 @@ function renderPanel(helpers) {
   const liveDomainHelpers = { ...helpers, liveReadOnly: inventoryAdminReadOnly };
   const itemMapReadOnly = currentUser?.canManageItemMap !== true || currentUser?.bizflowMainAccess !== true;
   if (state.tab === "itemMap") return renderItemMap({ ...helpers, liveReadOnly: itemMapReadOnly }, data.mappingProducts);
-  if (state.tab === "shopify") return renderShopify(domainHelpers, data.mappingProducts);
+  if (state.tab === "shopify") return renderShopify(liveDomainHelpers, data.mappingProducts);
   if (state.tab === "suppliers") return renderSuppliers(liveDomainHelpers);
   const pendingReadOnly = currentUser?.canManagePendingDeduction !== true || currentUser?.bizflowMainAccess !== true;
   if (state.tab === "pending") return renderPendingDeduction({ ...helpers, liveReadOnly: pendingReadOnly });
@@ -942,7 +946,7 @@ export async function mountPage({ scope, signal, historyState = null, navigation
   ({ unread, watermarks: unreadWatermarks } = cachedPageUnread(currentUser));
   authenticated = typeof currentUser?.hasPermission === "function";
   shopifyHealth = null;
-  shopifyHealthChecking = authenticated && currentUser?.isBfAdmin === true;
+  shopifyHealthChecking = authenticated && canManageProducts();
   syncShopifyWriteAccess();
   state = restoredState(historyState, presetSearch);
   restoreItemMapState(historyState?.itemMap);

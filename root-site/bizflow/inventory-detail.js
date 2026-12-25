@@ -314,10 +314,14 @@ function shopifyBindingReady() {
   return detail?.product.shopifyBinding?.status === "active";
 }
 
+function canManageProducts() {
+  return currentUser?.canManageProducts === true && currentUser?.bizflowMainAccess === true;
+}
+
 function syncShopifyWriteAccess() {
   const access = inventoryWriteAccess({
     authenticated,
-    isAdmin: currentUser?.isBfAdmin === true,
+    isAdmin: canManageProducts(),
     checking: shopifyHealthChecking,
     health: shopifyHealth,
   });
@@ -610,7 +614,7 @@ function renderSubitemModal(helpers) {
 function renderWriteStatus(helpers) {
   if (!authenticated) return "";
   const { escapeHtml, lang } = helpers;
-  const isAdmin = currentUser?.isBfAdmin === true;
+  const isAdmin = canManageProducts();
   const { checking, ready: writeReady } = inventoryWriteAccess({
     authenticated, isAdmin, checking: shopifyHealthChecking, health: shopifyHealth,
   });
@@ -646,7 +650,7 @@ export function renderInventoryDetail(helpers) {
     ${renderSubitemsCard(helpers)}
     ${renderSeriesCard(helpers)}
     <footer class="inventory-detail-footer">
-      <button type="button" class="inventory-detail-danger" data-detail-delete data-inventory-write title="${escapeHtml(pageT(lang, "inventory.delete"))}"${writeAttributes}>${escapeHtml(pageT(lang, "inventory.delete"))}</button>
+      <button type="button" class="inventory-detail-danger" data-detail-delete data-inventory-write title="${escapeHtml(pageT(lang, "inventory.delete"))}"${currentUser?.isBfAdmin === true ? writeAttributes : ' disabled aria-disabled="true"'}>${escapeHtml(pageT(lang, "inventory.delete"))}</button>
       <button type="button" class="inventory-detail-confirm" data-detail-save data-inventory-write title="${escapeHtml(pageT(lang, "inventory.confirmModify"))}"${writeAttributes}>${escapeHtml(pageT(lang, "inventory.confirmModify"))}</button>
     </footer>
     ${renderSubitemModal(helpers)}
@@ -1111,7 +1115,7 @@ export async function mountPage({ scope, signal, url = new URL(window.location.h
   ({ unread } = cachedPageUnread(currentUser));
   authenticated = typeof currentUser?.hasPermission === "function";
   shopifyHealth = null;
-  shopifyHealthChecking = authenticated && currentUser?.isBfAdmin === true;
+  shopifyHealthChecking = authenticated && canManageProducts();
   syncShopifyWriteAccess();
   if (detail.product.status === "enabled") detail.product.status = "active";
   statusOptions = ["draft", "active", "discontinued"];

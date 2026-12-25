@@ -59,8 +59,12 @@ async function functionErrorPayload(error, response) {
   return null;
 }
 
+// Add/edit-product actions (and the health check and image upload steps they use)
+// are open to canManageProducts; every other catalogue action stays admin-only.
+const PRODUCT_ACTIONS = ["health", "create", "update", "prepare-image-upload", "verify-image-upload", "cleanup-image-upload"];
+
 async function invokeCatalog(action, payload = {}) {
-  const { client } = await adminContext();
+  const { client } = await adminContext(PRODUCT_ACTIONS.includes(action) ? "canManageProducts" : "isBfAdmin");
   const result = await client.functions.invoke("shopify-catalog-write", { body: { action, ...payload } });
   if (result.error) {
     const detail = await functionErrorPayload(result.error, result.response);
@@ -189,7 +193,7 @@ export async function uploadLiveInventoryImage(file) {
     throw imageWriteError("Product image upload could not be prepared", "SHOPIFY_IMAGE_SIGN_FAILED");
   }
   if (image.existing) return { ...image, uploadedByThisDraft: false };
-  const { client } = await adminContext();
+  const { client } = await adminContext("canManageProducts");
   const uploaded = await client.storage.from(image.bucket || SHOPIFY_PRODUCT_IMAGE_BUCKET)
     .uploadToSignedUrl(image.path, image.token, file, {
       cacheControl: "31536000",
@@ -270,7 +274,7 @@ function localStockRows(product) {
 }
 
 async function updateBizflowOnlyInventoryProduct(product) {
-  const { client } = await adminContext();
+  const { client } = await adminContext("canManageProducts");
   const variants = localVariants(product);
   const parent = localProductRow(product, product);
   const updated = await client.from("products").update(parent).eq("id", product.id).select("id").maybeSingle();

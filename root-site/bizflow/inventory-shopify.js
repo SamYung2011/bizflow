@@ -436,7 +436,7 @@ function renderLinkModal(helpers) {
 export function renderShopify(helpers, products) {
   // The current read-only token may still confirm catalogue/resource mappings.
   // Product save/delete remains disabled by the parent inventory credential gate.
-  liveReadOnly = state.health?.readReady !== true;
+  liveReadOnly = helpers.liveReadOnly === true || state.health?.readReady !== true;
   currentProducts = products;
   if (!state.loaded) return `<div class="inventory-domain-empty">${helpers.escapeHtml(t(helpers.lang, "loading"))}</div>`;
   return `<section class="inventory-domain-page shopify-page" data-shopify-page data-live-read-only="${liveReadOnly}">

@@ -413,7 +413,8 @@ export function deriveAuthContext({ session, employee, bindings, companies, role
     canShip: isBfAdmin || employee.can_ship === true,
     canViewRevenue: isBfAdmin || employee.can_view_revenue === true,
     canManageItemMap: isBfAdmin || employee.can_manage_item_map === true,
-    canManagePendingDeduction: isBfAdmin || employee.can_manage_pending_deduction === true
+    canManagePendingDeduction: isBfAdmin || employee.can_manage_pending_deduction === true,
+    canManageProducts: isBfAdmin || employee.can_manage_products === true
   };
   context.hasPermission = (key) => hasPermission(context, key);
   return context;

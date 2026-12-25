@@ -28,12 +28,12 @@ type Payload = Record<string, unknown> & {
     "link-from-aliases" | "prepare-image-upload" | "verify-image-upload" | "cleanup-image-upload";
 };
 
+// Add/edit-product actions (plus health and image upload steps) are open to employees.can_manage_products.
+const PRODUCT_ACTIONS = ["health", "create", "update", "prepare-image-upload", "verify-image-upload", "cleanup-image-upload"];
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders(req) });
   if (req.method !== "POST") return jsonResponse(req, { ok: false, error: "Method not allowed" }, 405);
-
-  const auth = await requireBizflowAdmin(req);
-  if (!auth.ok) return jsonResponse(req, { ok: false, error: auth.error }, auth.status);
 
   let body: Payload;
   try {
@@ -41,6 +41,13 @@ Deno.serve(async (req) => {
   } catch {
     return jsonResponse(req, { ok: false, error: "Invalid JSON" }, 400);
   }
+
+  const auth = await requireBizflowAdmin(
+    req,
+    undefined,
+    PRODUCT_ACTIONS.includes(String(body.action)) ? "can_manage_products" : undefined,
+  );
+  if (!auth.ok) return jsonResponse(req, { ok: false, error: auth.error }, auth.status);
 
   const health = await inspectShopifyCredentialHealth(auth.admin);
   if (body.action === "health") return jsonResponse(req, { ok: true, health });

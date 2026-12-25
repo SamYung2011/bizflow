@@ -67,17 +67,19 @@ function bearerToken(req: Request): string {
   return value.replace(/^Bearer\s+/i, "").trim();
 }
 
-export async function requireBizflowAdmin(req: Request, admin = serviceClient()) {
+// staffColumn: an employees boolean column that also lets a non-admin through (e.g. can_manage_products).
+export async function requireBizflowAdmin(req: Request, admin = serviceClient(), staffColumn?: string) {
   const token = bearerToken(req);
   if (!token) return { ok: false as const, status: 401, error: "Authentication required" };
   const auth = await admin.auth.getUser(token);
   if (auth.error || !auth.data.user) return { ok: false as const, status: 401, error: "Invalid session" };
   const employee = await admin.from("employees")
-    .select("id,is_admin,is_super_admin,bizflow_main_access")
+    .select(["id", "is_admin", "is_super_admin", "bizflow_main_access", staffColumn].filter(Boolean).join(","))
     .eq("user_id", auth.data.user.id)
     .maybeSingle();
   if (employee.error) return { ok: false as const, status: 500, error: "Unable to verify administrator" };
-  if (employee.data?.is_admin !== true && employee.data?.is_super_admin !== true) {
+  const staffAllowed = staffColumn !== undefined && employee.data?.[staffColumn] === true;
+  if (employee.data?.is_admin !== true && employee.data?.is_super_admin !== true && !staffAllowed) {
     return { ok: false as const, status: 403, error: "BizFlow administrator required" };
   }
   if (employee.data?.bizflow_main_access !== true) {

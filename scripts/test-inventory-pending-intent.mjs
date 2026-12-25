@@ -56,7 +56,7 @@ async function fixture({ tab, response, admin = false } = {}) {
     navigationPresetKeys: { inventorySearch: "search" }, createBizflowMenu: () => [],
     cachedPageUnread: () => ({ unread: {}, watermarks: {} }),
     getInventoryPageData() { calls.inventory += 1; return Promise.resolve({ products: [] }); },
-    getCurrentUser: async () => admin ? { isBfAdmin: true, hasPermission() {} } : {},
+    getCurrentUser: async () => admin ? { isBfAdmin: true, canManageProducts: true, bizflowMainAccess: true, hasPermission() {} } : {},
     runInventoryHealthCheck() { calls.health += 1; return Promise.resolve(true); }
   }, ["mountPage", "renderSegment"]);
   const mounted = await pageApi.mountPage({ scope, signal: scope.signal, historyState: tab ? { tab } : null });

@@ -20,7 +20,7 @@ function load(source, globals, exports) {
   return vm.runInNewContext(`${body}\n;({${exports.join(",")}})`, { ...defaults, ...globals });
 }
 
-async function renderTab(tab, user) {
+async function renderTab(tab, user, health = null) {
   const document = { documentElement: { lang: "en" }, querySelector: () => null, addEventListener() {}, removeEventListener() {} };
   const globals = { document, AbortController, DOMException, queueMicrotask, console, setTimeout, clearTimeout };
   const { createPageScope, throwIfPageAborted } = load(lifecycle, globals, ["createPageScope", "throwIfPageAborted"]);
@@ -36,13 +36,15 @@ async function renderTab(tab, user) {
   const pageApi = load(inventory, {
     ...globals, ...itemMapApi, ...supplierApi, ...pendingApi,
     throwIfPageAborted, inventoryWriteAccess, renderSharedSegment: renderSegment,
+    createDebouncedTask: () => ({ schedule() {}, cancel() {} }),
     navigationPresetKeys: { inventorySearch: "search" }, createBizflowMenu: () => [],
     cachedPageUnread: () => ({ unread: {}, watermarks: {} }),
     getInventoryPageData: async () => ({ products: [], mappingProducts: [], categories: [], variants: [] }),
     getCurrentUser: async () => ({ hasPermission() {}, ...user }),
-    runInventoryHealthCheck: async () => true
+    runInventoryHealthCheck: async ({ onSettled }) => { if (health) onSettled(health); return true; }
   }, ["mountPage", "renderInventory"]);
   const mounted = await pageApi.mountPage({ scope, signal: scope.signal, historyState: { tab } });
+  if (health) await mounted.activate();
   const html = pageApi.renderInventory({ escapeHtml: String, icon: () => "", lang: "en" });
   mounted.dispose(); scope.dispose();
   return html;
@@ -93,4 +95,53 @@ test("the item-map permission does not open pending deductions", async () => {
 });
 test("admin keeps pending deductions", async () => {
   assert.deepEqual(pendingLocked(await renderTab("pending", { ...admin, canManagePendingDeduction: true })), [false, false]);
+});
+
+// Products tab: the add button carries disabled when the page is read-only. Health is stubbed ready so only the permission differs.
+const readyHealth = { connected: true, readReady: true, writeReady: true };
+const addLocked = (html) => /<button[^>]*data-inventory-add\b[^>]*>/.exec(html)?.[0].includes("disabled");
+const productUser = { isBfAdmin: false, canManageProducts: true, bizflowMainAccess: true };
+
+test("non-admin with canManageProducts can add products", async () => {
+  assert.equal(addLocked(await renderTab("products", productUser, readyHealth)), false);
+});
+test("non-admin without canManageProducts sees products read-only", async () => {
+  assert.equal(addLocked(await renderTab("products", { ...productUser, canManageProducts: false }, readyHealth)), true);
+});
+test("canManageProducts without bizflow main access stays read-only", async () => {
+  assert.equal(addLocked(await renderTab("products", { ...productUser, bizflowMainAccess: false }, readyHealth)), true);
+});
+test("the products permission does not open suppliers, Item mapping, or pending tabs", async () => {
+  assert.equal(readOnlyFlag(await renderTab("suppliers", productUser), "suppliers"), "true");
+  assert.equal(readOnlyFlag(await renderTab("itemMap", productUser), "item-map"), "true");
+  assert.deepEqual(pendingLocked(await renderTab("pending", productUser)), [true, true]);
+});
+test("admin keeps adding products", async () => {
+  assert.equal(addLocked(await renderTab("products", { ...admin, canManageProducts: true }, readyHealth)), false);
+});
+
+// Browser writers: product writes use canManageProducts, delete / binding / supplier writes stay admin-only.
+const writes = await readFile(new URL("../root-site/data/live-inventory-writes.js", import.meta.url), "utf8");
+const detail = await readFile(new URL("../root-site/bizflow/inventory-detail.js", import.meta.url), "utf8");
+const edgeIndex = await readFile(new URL("../supabase/functions/shopify-catalog-write/index.ts", import.meta.url), "utf8");
+const bodyOf = (source, name) => {
+  const start = source.search(new RegExp(`function ${name}\\b`));
+  assert.notEqual(start, -1, `${name} must exist`);
+  return source.slice(start, source.indexOf("\nexport ", start + 1) === -1 ? undefined : source.indexOf("\nexport ", start + 1));
+};
+test("product writes use canManageProducts, delete and suppliers stay admin-only", () => {
+  for (const name of ["uploadLiveInventoryImage", "updateBizflowOnlyInventoryProduct"]) {
+    assert.match(bodyOf(writes, name), /adminContext\("canManageProducts"\)/, `${name} must use canManageProducts`);
+  }
+  assert.match(writes, /PRODUCT_ACTIONS = \["health", "create", "update", "prepare-image-upload", "verify-image-upload", "cleanup-image-upload"\]/);
+  assert.match(bodyOf(writes, "invokeCatalog"), /PRODUCT_ACTIONS\.includes\(action\) \? "canManageProducts" : "isBfAdmin"/);
+  for (const name of ["deleteLiveInventoryProduct", "createLiveInventorySupplier", "updateLiveInventorySupplier", "deleteLiveInventorySupplier"]) {
+    assert.doesNotMatch(bodyOf(writes, name), /canManageProducts/, `${name} must stay admin-only`);
+  }
+  assert.match(detail, /data-detail-delete[^>]*\$\{currentUser\?\.isBfAdmin === true \? writeAttributes : ' disabled aria-disabled="true"'\}/,
+    "the delete button must stay disabled for non-admins");
+});
+test("the edge function opens only the product actions to can_manage_products", () => {
+  assert.match(edgeIndex, /PRODUCT_ACTIONS = \["health", "create", "update", "prepare-image-upload", "verify-image-upload", "cleanup-image-upload"\]/);
+  assert.match(edgeIndex, /requireBizflowAdmin\(\s*req,\s*undefined,\s*PRODUCT_ACTIONS\.includes\(String\(body\.action\)\) \? "can_manage_products" : undefined,?\s*\)/);
 });

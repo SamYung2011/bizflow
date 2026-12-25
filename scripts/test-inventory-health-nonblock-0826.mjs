@@ -69,8 +69,8 @@ assert.equal(rejectedHealth, null, "a rejected health request must settle into t
 for (const [name, source] of [["inventory", inventory], ["inventory-detail", detail]]) {
   assert.equal((source.match(/"inventory\.shopifyWriteChecking":/g) ?? []).length, 3,
     `${name} checking banner must have zh/en/fr copy`);
-  assert.match(source, /shopifyHealthChecking = authenticated && currentUser\?\.isBfAdmin === true/,
-    `${name} must check only for an authenticated administrator`);
+  assert.match(source, /shopifyHealthChecking = authenticated && canManageProducts\(\)/,
+    `${name} must check only for an authenticated product manager`);
   assert.match(source, /inventoryWriteAccess\(\{[\s\S]*?checking: shopifyHealthChecking,[\s\S]*?health: shopifyHealth/,
     `${name} must derive control state from the shared behavioral gate`);
   assert.match(source, /data-shopify-health-checking="\$\{checking\}" aria-busy="\$\{checking\}"/,
