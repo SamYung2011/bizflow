@@ -61,7 +61,7 @@ async function functionErrorPayload(error, response) {
 
 // Add/edit-product actions (and the health check and image upload steps they use)
 // are open to canManageProducts; every other catalogue action stays admin-only.
-const PRODUCT_ACTIONS = ["health", "create", "update", "prepare-image-upload", "verify-image-upload", "cleanup-image-upload"];
+const PRODUCT_ACTIONS = ["health", "create", "update", "prepare-image-upload", "verify-image-upload", "cleanup-image-upload", "delete"];
 
 async function invokeCatalog(action, payload = {}) {
   const { client } = await adminContext(PRODUCT_ACTIONS.includes(action) ? "canManageProducts" : "isBfAdmin");
@@ -339,7 +339,7 @@ export async function updateLiveInventoryProduct(
 
 export async function deleteLiveInventoryProduct(bizflowParentProductId, { shopifyBound = true } = {}) {
   if (!shopifyBound) {
-    const { client } = await adminContext();
+    const { client } = await adminContext("canManageProducts");
     const removed = await client.from("products").delete().eq("id", bizflowParentProductId).select("id").maybeSingle();
     if (removed.error) throw new ShopifyCatalogWriteError(removed.error.message, { code: "BIZFLOW_PRODUCT_DELETE_FAILED" });
     if (!removed.data?.id) throw new ShopifyCatalogWriteError("BizFlow product not found", { code: "BIZFLOW_PRODUCT_NOT_FOUND" });

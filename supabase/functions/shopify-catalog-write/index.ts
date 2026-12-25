@@ -29,7 +29,7 @@ type Payload = Record<string, unknown> & {
 };
 
 // Add/edit-product actions (plus health and image upload steps) are open to employees.can_manage_products.
-const PRODUCT_ACTIONS = ["health", "create", "update", "prepare-image-upload", "verify-image-upload", "cleanup-image-upload"];
+const PRODUCT_ACTIONS = ["health", "create", "update", "prepare-image-upload", "verify-image-upload", "cleanup-image-upload", "delete"];
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders(req) });

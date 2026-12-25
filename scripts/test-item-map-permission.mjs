@@ -120,7 +120,7 @@ test("admin keeps adding products", async () => {
   assert.equal(addLocked(await renderTab("products", { ...admin, canManageProducts: true }, readyHealth)), false);
 });
 
-// Browser writers: product writes use canManageProducts, delete / binding / supplier writes stay admin-only.
+// Browser writers: product writes use canManageProducts, binding / supplier writes stay admin-only.
 const writes = await readFile(new URL("../root-site/data/live-inventory-writes.js", import.meta.url), "utf8");
 const detail = await readFile(new URL("../root-site/bizflow/inventory-detail.js", import.meta.url), "utf8");
 const edgeIndex = await readFile(new URL("../supabase/functions/shopify-catalog-write/index.ts", import.meta.url), "utf8");
@@ -129,19 +129,18 @@ const bodyOf = (source, name) => {
   assert.notEqual(start, -1, `${name} must exist`);
   return source.slice(start, source.indexOf("\nexport ", start + 1) === -1 ? undefined : source.indexOf("\nexport ", start + 1));
 };
-test("product writes use canManageProducts, delete and suppliers stay admin-only", () => {
-  for (const name of ["uploadLiveInventoryImage", "updateBizflowOnlyInventoryProduct"]) {
+test("product writes and delete use canManageProducts, suppliers stay admin-only", () => {
+  for (const name of ["uploadLiveInventoryImage", "updateBizflowOnlyInventoryProduct", "deleteLiveInventoryProduct"]) {
     assert.match(bodyOf(writes, name), /adminContext\("canManageProducts"\)/, `${name} must use canManageProducts`);
   }
-  assert.match(writes, /PRODUCT_ACTIONS = \["health", "create", "update", "prepare-image-upload", "verify-image-upload", "cleanup-image-upload"\]/);
+  assert.match(writes, /PRODUCT_ACTIONS = \["health", "create", "update", "prepare-image-upload", "verify-image-upload", "cleanup-image-upload", "delete"\]/);
   assert.match(bodyOf(writes, "invokeCatalog"), /PRODUCT_ACTIONS\.includes\(action\) \? "canManageProducts" : "isBfAdmin"/);
-  for (const name of ["deleteLiveInventoryProduct", "createLiveInventorySupplier", "updateLiveInventorySupplier", "deleteLiveInventorySupplier"]) {
+  for (const name of ["createLiveInventorySupplier", "updateLiveInventorySupplier", "deleteLiveInventorySupplier"]) {
     assert.doesNotMatch(bodyOf(writes, name), /canManageProducts/, `${name} must stay admin-only`);
   }
-  assert.match(detail, /data-detail-delete[^>]*\$\{currentUser\?\.isBfAdmin === true \? writeAttributes : ' disabled aria-disabled="true"'\}/,
-    "the delete button must stay disabled for non-admins");
+  assert.match(detail, /data-detail-delete[^>]*\$\{writeAttributes\}/, "the delete button follows the same write gate as save");
 });
 test("the edge function opens only the product actions to can_manage_products", () => {
-  assert.match(edgeIndex, /PRODUCT_ACTIONS = \["health", "create", "update", "prepare-image-upload", "verify-image-upload", "cleanup-image-upload"\]/);
+  assert.match(edgeIndex, /PRODUCT_ACTIONS = \["health", "create", "update", "prepare-image-upload", "verify-image-upload", "cleanup-image-upload", "delete"\]/);
   assert.match(edgeIndex, /requireBizflowAdmin\(\s*req,\s*undefined,\s*PRODUCT_ACTIONS\.includes\(String\(body\.action\)\) \? "can_manage_products" : undefined,?\s*\)/);
 });

@@ -43,12 +43,12 @@ for (const alias of ["saveLiveInventoryAlias", "deleteLiveInventoryAlias", "veri
   assert.match(functionBody(writes, alias), /adminContext\("canManageItemMap"\)/, `${alias} must use the item-map permission`);
 }
 
-for (const name of ["uploadLiveInventoryImage", "updateBizflowOnlyInventoryProduct"]) {
+for (const name of ["uploadLiveInventoryImage", "updateBizflowOnlyInventoryProduct", "deleteLiveInventoryProduct"]) {
   assert.match(functionBody(writes, name), /adminContext\("canManageProducts"\)/, `${name} must use the product permission`);
 }
 assert.match(functionBody(writes, "invokeCatalog"), /PRODUCT_ACTIONS\.includes\(action\) \? "canManageProducts" : "isBfAdmin"/,
-  "only the product actions use the product permission; delete, binding and mapping stay admin-only");
-for (const name of ["deleteLiveInventoryProduct", "createLiveInventorySupplier"]) {
+  "only the product actions (incl. delete) use the product permission; binding and mapping stay admin-only");
+for (const name of ["createLiveInventorySupplier"]) {
   assert.doesNotMatch(functionBody(writes, name), /canManageProducts/, `${name} must stay admin-only`);
 }
 assert.match(inventory, /renderShopify\(liveDomainHelpers/, "the Shopify tab keeps the admin gate");

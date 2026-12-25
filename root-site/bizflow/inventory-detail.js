@@ -650,7 +650,7 @@ export function renderInventoryDetail(helpers) {
     ${renderSubitemsCard(helpers)}
     ${renderSeriesCard(helpers)}
     <footer class="inventory-detail-footer">
-      <button type="button" class="inventory-detail-danger" data-detail-delete data-inventory-write title="${escapeHtml(pageT(lang, "inventory.delete"))}"${currentUser?.isBfAdmin === true ? writeAttributes : ' disabled aria-disabled="true"'}>${escapeHtml(pageT(lang, "inventory.delete"))}</button>
+      <button type="button" class="inventory-detail-danger" data-detail-delete data-inventory-write title="${escapeHtml(pageT(lang, "inventory.delete"))}"${writeAttributes}>${escapeHtml(pageT(lang, "inventory.delete"))}</button>
       <button type="button" class="inventory-detail-confirm" data-detail-save data-inventory-write title="${escapeHtml(pageT(lang, "inventory.confirmModify"))}"${writeAttributes}>${escapeHtml(pageT(lang, "inventory.confirmModify"))}</button>
     </footer>
     ${renderSubitemModal(helpers)}
