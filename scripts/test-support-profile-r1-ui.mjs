@@ -26,12 +26,15 @@ try {
   await drawer.waitFor({ state: 'detached' });
   assert(await entry.evaluate(node => document.activeElement === node));
   console.log('PROFILE_R1_UI 1: clicking non-interactive text still allows Escape and restores entry focus');
-  await entry.click(); await drawer.waitFor();
+  await entry.click();
+  // The close button alone is focusable while the profile is still loading.
+  await drawer.getByText('HM-CS-000006', { exact: false }).waitFor();
   await page.keyboard.press('Shift+Tab');
   const buttons = drawer.locator('button:not(:disabled)');
   assert(await buttons.last().evaluate(node => document.activeElement === node));
   await page.keyboard.press('Tab');
   assert(await buttons.first().evaluate(node => document.activeElement === node));
+  assert(await drawer.getByRole('button', { name: '傳送訊息' }).evaluate(node => document.activeElement === node));
   await page.keyboard.press('Shift+Tab');
   assert(await buttons.last().evaluate(node => document.activeElement === node));
   await drawer.getByText('基本資料', { exact: true }).click();

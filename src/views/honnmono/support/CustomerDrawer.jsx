@@ -5,6 +5,7 @@ import { useAppEmbedVisible } from '../../../lib/appEmbedVisibility.js';
 import { getUserProfile, updateUserProfile } from '../../../lib/supportApi.js';
 import { formatFeedbackTime } from '../../../lib/honnmonoAdmin.js';
 import CustomerHistory from './CustomerHistory.jsx';
+import SupportIcon from './SupportIcon.jsx';
 import { cacheCustomerNote } from './useSupportData.js';
 import { STAGE_LABELS } from '../northbound/labels.js';
 import { CLAIM_STATUS, ENQUIRY_STATUS, POLICY_STATUS } from '../insurance/labels.js';
@@ -12,7 +13,7 @@ import { CLAIM_STATUS, ENQUIRY_STATUS, POLICY_STATUS } from '../insurance/labels
 const Line = ({ label, value }) => <div className="customer-line"><dt>{label}</dt><dd>{value || '—'}</dd></div>;
 const Section = ({ title, children }) => <section className="customer-section"><h3>{title}</h3>{children}</section>;
 
-export default function CustomerDrawer({ userId, options, employees, onClose, onSelect }) {
+export default function CustomerDrawer({ userId, options, employees, onClose, onSelect, onMessage }) {
   const { t, lang } = useT(), visible = useAppEmbedVisible();
   const dialog = useRef(null), client = useQueryClient();
   const [draft, setDraft] = useState(null), [saving, setSaving] = useState(false), [saveError, setSaveError] = useState('');
@@ -51,7 +52,11 @@ export default function CustomerDrawer({ userId, options, employees, onClose, on
   return <div className="customer-overlay" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
     <aside className="customer-drawer" role="dialog" aria-modal="true" aria-label={t('客戶檔案')} ref={dialog} tabIndex={-1} onKeyDown={keyDown}>
       <header><div><span>{t('客戶檔案')}</span><h2>{data?.basic.nickname || data?.basic.email || t('使用者')}</h2></div>
-        <button className="support-button" onClick={onClose}>{t('關閉')}</button></header>
+        <div className="customer-drawer-actions">
+          {onMessage && !query.isError && Number.isSafeInteger(userId) && userId > 0 && data?.basic.id === userId && <button type="button" className="support-button"
+            disabled={saving} onClick={() => onMessage(data)}><SupportIcon name="chat" size={15} />{t('傳送訊息')}</button>}
+          <button className="support-button" onClick={onClose}>{t('關閉')}</button>
+        </div></header>
       <div className="customer-content">
         {query.isPending ? <p>{t('載入中…')}</p> : query.isError ? <p role="alert">{t('載入失敗，請重試')} <button onClick={() => query.refetch()}>{t('重試')}</button></p> : <>
           <Section title={t('基本資料')}><dl>

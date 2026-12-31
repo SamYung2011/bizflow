@@ -141,6 +141,9 @@ function append(id, entry) {
 }
 export async function sendMessage(id, body, options = {}) {
   await wait(settings.sendDelay);
+  return saveReply(id, body, options);
+}
+function saveReply(id, body, options) {
   const existing = threads.get(id).find(item => item.clientMsgId === body.clientMsgId);
   if (existing) return clone(existing);
   if (settings.failNext || body.content.includes('/fail') && !attempts.has(body.clientMsgId)) {
@@ -151,6 +154,21 @@ export async function sendMessage(id, body, options = {}) {
   const saved = append(id, message(id, 'staff', body.content, { ...body, senderName: options.operatorEmail || 'mia@example.test', createdAt: Date.now() }));
   conversation.assigneeEmail = saved.senderName;
   return saved;
+}
+export async function sendUserMessage(userId, body, options = {}) {
+  const { basic } = await getUserProfile(userId);
+  await wait(settings.sendDelay);
+  const rows = conversations.filter(row => row.userId === basic.id);
+  const current = rows.find(row => threads.get(row.id).some(m => m.clientMsgId === body.clientMsgId))
+    || rows.find(row => row.status === 'open');
+  if (current) return saveReply(current.id, body, options);
+  const id = nextId++;
+  conversations.push({ id, userId: basic.id, userNickname: basic.nickname, userEmail: basic.email,
+    userPhone: basic.phone, status: 'open', source: 'staff', staffReadMsgId: 0, userReadMsgId: 0,
+    createdAt: Date.now(), unreadCount: 0 });
+  threads.set(id, []);
+  try { return saveReply(id, body, options); }
+  catch (error) { conversations.pop(); threads.delete(id); throw error; }
 }
 export async function updateConversation(id, { category } = {}) {
   await wait(); const conversation = conversations.find(item => item.id === id);
@@ -182,7 +200,7 @@ const customerNotes = new Map();
 const emptyNote = () => ({ text: '', revision: 0, updatedAt: null, updatedBy: '' });
 export async function searchUsers({ q = '', page = 1, size = 30 } = {}) {
   await wait();
-  const users = [...new Map(conversations.map(row => [row.userId, { id: row.userId, nickname: row.userNickname,
+  const users = [...new Map(conversations.filter(row => row.userId !== 99001).map(row => [row.userId, { id: row.userId, nickname: row.userNickname,
     email: row.userEmail, phone: row.userPhone, phoneHk: row.userPhone.replace('+852 ', ''), phoneCn: '13800138000',
     appmodel: 'honnmono-hk', registeredAt: baseTime - 86400000 * 365, lastLoginAt: baseTime }])).values()];
   users.push({ id: 99001, nickname: 'Registered User', email: 'registered@example.test', phone: '', appmodel: 'honnmono', registeredAt: baseTime });
@@ -193,7 +211,7 @@ export async function searchUsers({ q = '', page = 1, size = 30 } = {}) {
 export async function getUserProfile(id) {
   const basic = (await searchUsers()).items.find(row => row.id === Number(id));
   if (!basic) throw new Error('User not found');
-  if (Number(id) === 99001) return clone({ basic, staffNote: customerNotes.get(Number(id)) || emptyNote(), conversations: [], cars: [], adapters: [],
+  if (Number(id) === 99001) return clone({ basic, staffNote: customerNotes.get(Number(id)) || emptyNote(), conversations: await listConversations({ userId: id, size: 5 }), cars: [], adapters: [],
     appDevices: { lastLogin: null, lastMessage: null }, insurance: { overview: null, policies: { hk: null, cn: null, history: [] } }, northbound: { overview: null, cases: [] } });
   return clone({ basic, staffNote: customerNotes.get(Number(id)) || emptyNote(), conversations: await listConversations({ userId: id, size: 5 }),
     cars: [{ id: 51, brand: 'BYD', series: 'Seal', variant: 'Premium', year: '2025', plate: 'AB 1234', vin: 'DEMO-VIN-000051',

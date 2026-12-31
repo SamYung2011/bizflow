@@ -78,7 +78,7 @@ await check('knowledge PATCH preflight is allowed without forwarding', async () 
   assert.equal(upstream.length, 0);
 });
 await check('whitelisted employee binding GET and unbind POST preserve operator audit and body', async () => {
-  for (const [path, method] of [['/device/binding?imei=000000000000001', 'GET'], ['/device/unbind', 'POST'], ['/support/conversations', 'GET'], ['/support/conversations/1/messages', 'POST']]) {
+  for (const [path, method] of [['/device/binding?imei=000000000000001', 'GET'], ['/device/unbind', 'POST'], ['/support/conversations', 'GET'], ['/support/conversations/1/messages', 'POST'], ['/support/users/42/messages', 'POST']]) {
     assert.equal((await request(path, method)).status, 200);
     assert.equal(upstream.length, 1);
     const call = upstream[0];
@@ -176,7 +176,7 @@ await check('missing employee, team, inactive, absent/false/string main access f
     [{ ...employee, bizflow_main_access: false }], [{ ...employee, bizflow_main_access: null }],
     [{ ...employee, bizflow_main_access: 'true' }], [{ is_admin: 'true' }], [{ is_admin: true, active: false }], [{ is_admin: true }]]) {
     rows = invalidRows;
-    for (const [path, method] of [['/device/binding', 'GET'], ['/device/unbind', 'POST'], ['/support/conversations', 'GET'], ['/support/upload/abc', 'POST']]) {
+    for (const [path, method] of [['/device/binding', 'GET'], ['/device/unbind', 'POST'], ['/support/conversations', 'GET'], ['/support/upload/abc', 'POST'], ['/support/users/42/messages', 'POST']]) {
       assert.equal((await request(path, method)).status, 403, JSON.stringify(rows));
       assert.equal(upstream.length, 0);
     }

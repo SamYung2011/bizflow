@@ -47,7 +47,7 @@ export function useSupportList(options, filters) {
   });
 }
 
-export function useSupportThread(id, options) {
+export function useSupportThread(id, options, recipient = null) {
   const visible = useAppEmbedVisible();
   const client = useQueryClient();
   const prefix = ['support', options.operatorEmail];
@@ -88,7 +88,8 @@ export function useSupportThread(id, options) {
     setOlderError(null); setOlderBusy(false); setHasOlder(false); unread.current.delete(id);
   }, [id]);
   const confirmed = thread.data || [];
-  const visibleOutbox = outbox.filter(item => item.conversationId === id
+  const userId = recipient?.userId || (detail.data?.status === 'open' && detail.data.userId);
+  const visibleOutbox = outbox.filter(item => (item.userId ? item.userId === userId : item.conversationId === id)
     && !confirmed.some(message => message.clientMsgId === item.clientMsgId));
   function send({ content, files }) {
     const groups = [];
@@ -98,17 +99,21 @@ export function useSupportThread(id, options) {
     other.forEach(file => groups.push({ msgType: 'file', files: [file] }));
     if (!groups.length) groups.push({ msgType: 'text', files: [] });
     groups.forEach((group, index) => {
-      const entry = { ...group, conversationId: id, clientMsgId: crypto.randomUUID(),
+      const entry = { ...group, conversationId: id, userId: recipient?.userId, clientMsgId: crypto.randomUUID(),
         id: `draft-${crypto.randomUUID()}`, content: index ? '' : content, attachments: [],
         senderRole: 'staff', senderName: options.operatorEmail, createdAt: Date.now(), state: 'sending',
         previewUrls: group.files.map(file => { const url = URL.createObjectURL(file); draftUrls.current.add(url); return url; }) };
       setOutbox(current => [...current, entry]);
       void deliverReply(entry, {
-        upload: file => api.uploadAttachment(id, file, { ...options, limits: detail.data?.limits }),
-        post: body => api.sendMessage(id, body, options),
+        upload: file => api.uploadAttachment(id, file, { ...options, limits: detail.data?.limits,
+          userId: entry.userId, clientMsgId: entry.clientMsgId }),
+        post: body => recipient ? api.sendUserMessage(recipient.userId, body, options) : api.sendMessage(id, body, options),
         changed: snapshot => setOutbox(current => current.map(item => item.clientMsgId === entry.clientMsgId ? snapshot : item)),
         sent(saved) {
-          client.setQueryData(messageKey, current => mergeMessages(current, [saved]));
+          // The user may have opened support concurrently. Start from the
+          // latest page so the initial read includes their earlier messages.
+          if (recipient) recipient.onSent(saved.conversationId);
+          else client.setQueryData(messageKey, current => mergeMessages(current, [saved]));
           setOutbox(current => current.filter(item => item.clientMsgId !== entry.clientMsgId));
           entry.previewUrls.forEach(url => { URL.revokeObjectURL(url); draftUrls.current.delete(url); });
           client.invalidateQueries({ queryKey: prefix });

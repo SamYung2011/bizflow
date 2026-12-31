@@ -16,6 +16,8 @@ const systemKeys = {
   '使用者已重新开启本次服务': '使用者已重新開啟本次服務',
 };
 export const systemMessageKey = content => systemKeys[content] || content;
+export const conversationSource = source => source === 'staff' ? '客服發起'
+  : source === 'ai_handoff' ? 'AI 轉人工' : '使用者發起';
 export function supportCaseId(id) {
   const number = Number(id);
   return Number.isSafeInteger(number) && number > 0 ? `HM-CS-${String(number).padStart(6, '0')}` : '';

@@ -53,7 +53,7 @@ export default function MessageThread({ data, conversation, employees, options }
         nearBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 70;
         if (nearBottom.current) setNewCount(0);
       }}>
-      {data.thread.isPending ? <SupportSkeleton /> : <div className="support-thread-content" ref={content}>
+      {conversation.id && data.thread.isPending ? <SupportSkeleton /> : <div className="support-thread-content" ref={content}>
         {data.hasOlder && <button className="support-load-more" disabled={data.olderBusy} onClick={() => older()}>{t(data.olderBusy ? '載入中…' : '載入較早訊息')}</button>}
         {data.olderError && <div className="support-error" role="alert">{t('載入失敗，請重試')}</div>}
         {messages.map((message, index) => <React.Fragment key={message.clientMsgId || message.id}>

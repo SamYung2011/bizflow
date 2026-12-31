@@ -29,6 +29,13 @@ export const listMessages = (id, params = {}, options = {}) =>
   request('listMessages', `/conversations/${id}/messages?${query(params)}`, options, [id, params]);
 export const sendMessage = (id, body, options = {}) =>
   request('sendMessage', `/conversations/${id}/messages`, options, [id, body], body);
+export async function sendUserMessage(userId, body, options = {}) {
+  const saved = await request('sendUserMessage', `/users/${encodeURIComponent(userId)}/messages`, options, [userId, body], body);
+  if (!Number.isSafeInteger(saved?.conversationId) || saved.conversationId <= 0 || saved.clientMsgId !== body.clientMsgId) {
+    throw new Error('Invalid support message receipt');
+  }
+  return saved;
+}
 export const closeConversation = (id, options = {}) =>
   request('closeConversation', `/conversations/${id}/close`, options, [id], {});
 export const updateConversation = (id, { category } = {}, options = {}) =>
@@ -47,8 +54,9 @@ export async function uploadAttachment(id, file, options = {}) {
   const limits = options.limits || SUPPORT_LIMITS;
   if (file.size > limits.attachmentMaxMb * 1024 * 1024) throw new Error('attachment_too_large');
   if (mock) return (await mock).uploadAttachment(id, file, options);
+  const target = id ? { conversationId: id } : { userId: options.userId, clientMsgId: options.clientMsgId };
   const signature = await request('uploadAttachment', '/upload', options, [], {
-    conversationId: id, filelist: [{ filename: file.name, size: file.size, mime: file.type }],
+    ...target, filelist: [{ filename: file.name, size: file.size, mime: file.type }],
   });
   return uploadSignedAttachment(file, () => Promise.resolve(signature), options);
 }

@@ -69,7 +69,10 @@ try {
     const translated=page.locator('.customer-drawer');
     await translated.getByRole('button',{name:expand,exact:true}).waitFor();
     assert(!/[\u3400-\u9fff]/.test(await translated.innerText()));
-    assert.equal(await translated.locator('.customer-section').nth(3).locator('.customer-line').count(),2);
+    const deviceHeading = lang === 'en' ? 'Phone and App' : 'Téléphone et App';
+    const phone = translated.locator('.customer-section').filter({has: page.getByRole('heading',{name:deviceHeading,exact:true})});
+    assert.equal(await phone.locator('.customer-line').count(),2);
+    assert(await translated.getByRole('button',{name:lang === 'en' ? 'Send message' : 'Envoyer le message',exact:true}).isVisible());
     await translated.getByRole('button',{name:expand,exact:true}).click();
     await page.waitForFunction(()=>document.querySelectorAll('.customer-history').length===20);
     assert(!/[\u3400-\u9fff]/.test(await translated.locator('.customer-history-controls').innerText()));

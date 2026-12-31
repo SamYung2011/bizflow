@@ -64,6 +64,15 @@ export function useConversationDraft(id) {
     drafts.forEach(draft => draft.clear());
   }, [drafts]);
   if (id == null) return null;
-  if (!drafts.has(id)) drafts.set(id, createDraft());
+  if (!drafts.has(id)) {
+    const draft = createDraft();
+    // Preserve any follow-up text typed while the first send was in flight.
+    draft.moveTo = conversationId => {
+      if (drafts.get(id) !== draft || drafts.has(conversationId)) return;
+      drafts.set(conversationId, draft);
+      drafts.delete(id);
+    };
+    drafts.set(id, draft);
+  }
   return drafts.get(id);
 }

@@ -2,7 +2,7 @@ import { readableSupportText } from './chargeReport.js';
 import React from 'react';
 import AssistUserSearch from '../northbound/AssistUserSearch.jsx';
 import { useT } from '../../../i18n.jsx';
-import { SUPPORT_CATEGORIES, conversationState, systemMessageKey } from '../../../lib/supportConfig.js';
+import { SUPPORT_CATEGORIES, conversationSource, conversationState, systemMessageKey } from '../../../lib/supportConfig.js';
 import SupportIcon from './SupportIcon.jsx';
 import SupportSkeleton from './SupportSkeleton.jsx';
 import { customerDisplayName, formatTime } from './format.js';
@@ -40,7 +40,7 @@ export default function ConversationList({ query, selectedId, onSelect, filters,
           {item.source === 'promo' && <span className="support-category">{t('優惠')}</span>}</span>
           {!!item.staffNote?.text?.trim() && item.userNickname && <span className="support-original-name" title={item.userNickname}>{t('APP 暱稱：{name}', { name: item.userNickname })}</span>}
           <span className="support-preview">{item.lastMessageType === 'voice' ? t('語音訊息') : item.lastMessagePreview === '[attachment]' ? t('附件') : item.lastSenderRole === 'system' ? t(systemMessageKey(item.lastMessagePreview)) : readableSupportText(item.lastMessagePreview, t)}</span>
-          <span className="support-conversation-source">{t(item.source === 'ai_handoff' ? 'AI 轉人工' : '使用者發起')}
+          <span className="support-conversation-source">{t(conversationSource(item.source))}
             {item.assigneeEmail && <span> · {t('已認領')}</span>}</span>
         </span>
         <span className="support-conversation-meta"><time>{formatTime(item.lastMessageAt, lang)}</time>

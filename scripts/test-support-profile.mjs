@@ -39,4 +39,14 @@ assert.deepEqual(Object.keys(profile.appDevices).sort(), ['lastLogin','lastMessa
 assert.equal(profile.appDevices.lastLogin.deviceModel, 'iPhone 17 Pro');
 assert.equal(profile.appDevices.lastMessage.deviceModel, 'iPhone 16');
 assert(profile.appDevices.lastMessage.at < profile.appDevices.lastLogin.at);
-console.log('SUPPORT_PROFILE_CHECK=10/10');
+const first = { clientMsgId:'first', msgType:'text', content:'Hello', attachments:[] };
+await assert.rejects(api.sendUserMessage(99001,first,options), /Invalid support message receipt/);
+assert(calls.at(-1).url.endsWith('/support/users/99001/messages'));
+assert.equal(calls.at(-1).options.method, 'POST');
+assert.equal(calls.at(-1).options.headers.Authorization, 'Bearer fixture-token');
+assert.deepEqual(JSON.parse(calls.at(-1).options.body),first);
+const receipt = { ...first, conversationId:405, senderRole:'staff', id:799 };
+globalThis.fetch = async () => Response.json({code:0,result:receipt});
+assert.deepEqual(await api.sendUserMessage(99001,first,options),receipt);
+await assert.rejects(api.sendUserMessage(99001,{...first,clientMsgId:'different'},options), /Invalid support message receipt/);
+console.log('SUPPORT_PROFILE_CHECK=12/12');
