@@ -2,7 +2,7 @@ const copy = {
   zh: {
     title: "App 產品登記待核實",
     refresh: "重新整理", loading: "正在讀取…", empty: "暫無待核實的登記", loadFailed: "無法載入登記，請重新整理。",
-    guidance: "確認只會登記產品和保養。若要讓客戶在 App 查閱原單，請先核對原始發票，再到訂單詳情儲存「App 訂單的發票電話」。",
+    guidance: "確認會登記產品和保養。App 會按客戶手機號碼查單，共用號碼須由客戶輸入發票編號核實。",
     product: "產品",
     channel: "購買渠道",
     online: "網店",
@@ -22,14 +22,14 @@ const copy = {
     confirm: "確認",
     reject: "不通過",
 
-    phone: "App 訂單的發票電話", note: "請對照原始發票確認電話。",
+    phone: "App 訂單的發票電話", note: "App 預設按客戶手機號碼查單，無需逐單填寫。只有原發票電話不同時才需要指定。清除已指定的電話並儲存會停用此單的 App 查詢。",
     save: "儲存發票電話", reports: "App 訂單歸屬反饋", review: "標記已核實", reviewed: "歸屬反饋已核實",
     saved: "已儲存", invalid: "請輸入有效的發票電話", failed: "儲存失敗，請重試",
   },
   en: {
     title: "App product registrations to review",
     refresh: "Refresh", loading: "Loading…", empty: "No registrations to review", loadFailed: "Couldn’t load registrations. Please refresh.",
-    guidance: "Confirmation registers the product and warranty. For app access to the order, check the original invoice and save the invoice phone in order details.",
+    guidance: "Confirmation registers the product and warranty. The app uses the customer’s phone for lookup. A shared number requires the invoice number.",
     product: "Product",
     channel: "Purchase channel",
     online: "Online store",
@@ -49,14 +49,14 @@ const copy = {
     confirm: "Confirm",
     reject: "Reject",
 
-    phone: "Invoice phone used in the app", note: "Verify the number on the original invoice.",
+    phone: "Invoice phone used in the app", note: "The app uses the customer’s phone by default. Only set a different phone if needed for this invoice. Clearing a saved number disables lookup for this invoice.",
     save: "Save invoice phone", reports: "Reported app orders", review: "Mark as reviewed", reviewed: "Order report reviewed",
     saved: "Saved", invalid: "Enter a valid invoice phone number", failed: "Could not save. Try again.",
   },
   fr: {
     title: "Enregistrements de produits à vérifier",
     refresh: "Actualiser", loading: "Chargement…", empty: "Aucun enregistrement à vérifier", loadFailed: "Chargement impossible. Veuillez actualiser.",
-    guidance: "La confirmation enregistre le produit et la garantie. Pour rendre la commande visible dans l’application, vérifiez la facture originale et enregistrez son numéro de téléphone dans la fiche de commande.",
+    guidance: "La confirmation enregistre le produit et la garantie. L’application recherche les commandes avec le téléphone du client et demande le numéro de facture si ce téléphone est partagé.",
     product: "Produit",
     channel: "Canal d’achat",
     online: "Boutique en ligne",
@@ -77,7 +77,7 @@ const copy = {
     reject: "Refuser",
 
     phone: "Téléphone de la facture utilisé dans l’application",
-    note: "Vérifiez le numéro sur la facture d’origine.",
+    note: "Par défaut, l’application utilise le téléphone du client. Indiquez un autre numéro uniquement si la facture le nécessite. Effacer le numéro enregistré désactive la recherche de cette facture.",
     save: "Enregistrer le téléphone", reports: "Commandes signalées dans l’application",
     review: "Marquer comme vérifiée", reviewed: "Signalement vérifié",
     saved: "Enregistré", invalid: "Saisissez un numéro de téléphone valide", failed: "Échec de l’enregistrement. Réessayez.",

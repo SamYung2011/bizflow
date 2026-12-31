@@ -1497,6 +1497,7 @@ export async function mountPage({ scope, signal, navigation, url = new URL(windo
         const lang = currentHelpers?.lang ?? "zh";
         const t = (key) => appOrderText(lang, key);
         const action = event.submitter?.value;
+        if (action !== "review" && !phone.trim() && !appOrderReview.phone) return;
         if (action !== "review" && phone.trim() && !normalizeAppOrderPhone(phone)) {
           status.textContent = t("invalid");
           return;

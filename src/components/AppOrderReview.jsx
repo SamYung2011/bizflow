@@ -8,7 +8,7 @@ import { normalizeAppOrderPhone } from "../../root-site/data/app-order-phone.js"
 import { toastError, toastSuccess } from "../lib/toast.js"
 
 export function AppOrderInvoicePhone({ invoiceId }) {
-  const { t } = useT()
+  const { t, lang } = useT()
   const queryClient = useQueryClient()
   const [draft, setDraft] = useState(null)
   const [saving, setSaving] = useState(false)
@@ -53,9 +53,9 @@ export function AppOrderInvoicePhone({ invoiceId }) {
         <input type="tel" value={draft ?? data ?? ""} disabled={data === undefined || saving}
           onChange={event => setDraft(event.target.value)} style={{ display: "block", marginTop: 6, padding: 8, width: "100%", boxSizing: "border-box" }} />
       </label>
-      <p style={{ fontSize: 13, margin: "8px 0" }}>{t("請對照原始發票確認電話。")}</p>
+      <p style={{ fontSize: 13, margin: "8px 0" }}>{appOrderText(lang, "note")}</p>
       {isError && <p role="alert">{t("無法載入 App 訂單資料")}</p>}
-      <button type="button" onClick={save} disabled={saving || draft === null || data === undefined}>
+      <button type="button" onClick={save} disabled={saving || draft === null || data === undefined || (!draft.trim() && !data)}>
         {t("儲存發票電話")}
       </button>
     </section>

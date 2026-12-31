@@ -110,10 +110,18 @@ export async function handler(request: Request) {
       return error ? reply({ error: "care unavailable" }, 502) : reply(data);
     }
     if (body.action === "orders" && Number.isSafeInteger(body.verifiedAt) && body.verifiedAt > 0) {
-      const { data, error } = await supabase.rpc("bizflow_app_order_list", {
+      const { data, error } = await supabase.rpc("bizflow_app_order_lookup", {
         p_phone: body.phone, p_account_key: body.accountKey, p_verified_at: body.verifiedAt,
       });
-      return error ? reply({ error: "order lookup failed" }, 502) : reply({ items: data });
+      return error ? reply({ error: "order lookup failed" }, 502) : reply(data);
+    }
+    if (body.action === "verify-invoice" && typeof body.reference === "string"
+        && body.reference.length <= 40 && Number.isSafeInteger(body.verifiedAt) && body.verifiedAt > 0) {
+      const { data, error } = await supabase.rpc("bizflow_app_verify_invoice", {
+        p_account_key: body.accountKey, p_phone: body.phone, p_reference: body.reference,
+      });
+      return error ? reply({ error: "verification failed" }, 502)
+        : reply({ verified: data?.verified === true, rateLimited: data?.rateLimited === true });
     }
     if (body.action === "products" && Number.isSafeInteger(body.verifiedAt) && body.verifiedAt > 0) {
       const { data, error } = await supabase.rpc("bizflow_app_my_products", {

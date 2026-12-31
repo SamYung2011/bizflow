@@ -39,12 +39,24 @@ async function check(action: string, payload: object, result: unknown, expected:
     const reply = await send(token);
     assert.equal(reply.status,fail ? 502 : 200);
     if (!fail) assert.deepEqual(await reply.json(),expected);
-    const names: Record<string,string> = {"product-kinds":"product_kinds","products":"my_products","products-confirm":"product_confirm","products-manual":"product_manual"};
+    const names: Record<string,string> = {"orders":"order_lookup","verify-invoice":"verify_invoice","product-kinds":"product_kinds","products":"my_products","products-confirm":"product_confirm","products-manual":"product_manual"};
     assert.equal(calls.filter(c=>c.url.endsWith("/bizflow_app_"+(names[action] ?? action.replace("-","_")))).length,1);
     return calls;
   } finally { globalThis.fetch = original; }
 }
 
+Deno.test("orders returns a shared-number prompt without exposing hidden invoices", async () => {
+  const expected = { items: [], needsInvoiceNumber: true };
+  const calls = await check("orders", {...account,verifiedAt:1234}, expected, expected);
+  assert.deepEqual(calls[0].body,{p_account_key:account.accountKey,p_phone:account.phone,p_verified_at:1234});
+});
+Deno.test("verify-invoice forwards the trusted identity and only returns the outcome", async () => {
+  for (const result of [{verified:true,rateLimited:false},{verified:false,rateLimited:true}]) {
+    const calls = await check("verify-invoice",{...account,verifiedAt:1234,reference:"DC01506"},
+      {...result,invoiceId:"private"},result);
+    assert.deepEqual(calls[0].body,{p_account_key:account.accountKey,p_phone:account.phone,p_reference:"DC01506"});
+  }
+});
 Deno.test("kinds accepts no user identity", async () => { await check("product-kinds",{},[],{kinds:[]}); });
 Deno.test("list forwards the verified account", async () => {
   const result = {items:[],newPurchases:[{invoiceId:"A",position:2}]};
