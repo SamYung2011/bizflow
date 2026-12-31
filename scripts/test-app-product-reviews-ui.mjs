@@ -44,7 +44,9 @@ try {
     await page.goto(url);
     await page.getByText("DC Adaptor Pro").waitFor();
     assert.equal(await page.getByText("+85260000001", { exact: false }).count(), 1);
-    assert.equal(await page.locator('input[type=date]').inputValue(), "2028-02-29");
+    await page.getByText("2026-04-09", { exact: false }).waitFor();
+    await page.getByText("2028-04-09", { exact: false }).waitFor();
+    assert.equal(await page.locator('input[type=date]').count(), 0);
     if (process.env.SHOTS_DIR) await page.screenshot({ path: path.join(process.env.SHOTS_DIR, "after-bizflow-" + app + ".png") });
     const newTab = page.waitForEvent("popup");
     await page.getByRole("button", { name: "查看收據" }).click();
@@ -54,13 +56,13 @@ try {
     assert.deepEqual(await page.evaluate(() => window.signed),
       { bucket: "app-product-proofs", path: "test-owner/receipt.pdf", seconds: 300 });
     await receipt.close();
-    await page.locator('input[type=date]').fill("2028-03-01");
     await page.getByRole("button", { name: "確認", exact: true }).click();
     await page.getByRole("heading", { name: "App 產品登記待核實 (0)" }).waitFor();
     await page.getByText("暫無待核實的登記").waitFor();
     assert.equal(await page.locator("fieldset").count(), 0);
     const saved = await page.evaluate(() => ({ values: window.saved, filters: window.filters }));
-    assert.equal(saved.values.status, "confirmed"); assert.equal(saved.values.warranty_ends_on, "2028-03-01");
+    assert.equal(saved.values.status, "confirmed"); assert.equal(saved.values.purchase_date, null);
+    assert.equal(saved.values.warranty_ends_on, undefined);
     assert.equal(saved.values.reviewed_by, "staff-1"); assert.ok(Date.parse(saved.values.reviewed_at));
     assert.deepEqual(saved.filters, { id: "reg-1", source: "manual", status: "pending" });
     await page.goto(url);
@@ -70,7 +72,21 @@ try {
     assert.equal(await page.locator("fieldset").count(), 0);
     const rejected = await page.evaluate(() => window.saved);
     assert.equal(rejected.status, "rejected");
-    assert.equal(rejected.warranty_ends_on, null);
+    assert.equal(rejected.purchase_date, null);
+    for (const mode of ["blocked", "unpaid"]) {
+      await page.goto(url + "&mode=" + mode);
+      await page.getByText("DC Adaptor Pro").waitFor();
+      if (mode === "unpaid") await page.getByText("系統查詢此訂單未付款", { exact: false }).waitFor();
+      assert.equal(await page.getByRole("button", { name: "確認", exact: true }).count(), 0);
+      assert.equal(await page.locator("input[type=date]").count(), 0);
+    }
+    await page.goto(url + "&mode=receipt");
+    await page.getByRole("button", { name: "確認", exact: true }).click();
+    assert.equal(await page.evaluate(() => window.saved), undefined);
+    await page.getByLabel("憑證上的購買日期").fill("2024-02-29");
+    await page.getByRole("button", { name: "確認", exact: true }).click();
+    await page.getByText("暫無待核實的登記").waitFor();
+    assert.equal(await page.evaluate(() => window.saved.purchase_date), "2024-02-29");
     if (app === "root") {
       for (const [lang, refresh] of [["en", "Refresh"], ["fr", "Actualiser"]]) {
         await page.goto(url + "&lang=" + lang);

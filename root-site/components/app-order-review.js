@@ -15,7 +15,8 @@ const copy = {
     purchasePhone: "購買電話",
     accountPhone: "App 帳戶號碼",
     submitted: "提交時間",
-    expected: "預計保養到期日",
+    invoiceDate: "發票日期", receiptDate: "憑證上的購買日期", auto: "按憑證日期自動計算",
+    unpaid: "系統查詢此訂單未付款", blocked: "請核對原發票、產品及保養資料後再處理。",
     expiry: "保養到期日",
     proof: "查看收據",
     confirm: "確認",
@@ -41,7 +42,8 @@ const copy = {
     purchasePhone: "Purchase phone",
     accountPhone: "App account phone",
     submitted: "Submitted",
-    expected: "Estimated warranty end",
+    invoiceDate: "Invoice date", receiptDate: "Purchase date on receipt", auto: "Calculated from the receipt date",
+    unpaid: "Our records show that this order is unpaid.", blocked: "Check the original invoice, product and warranty before approval.",
     expiry: "Warranty end",
     proof: "View receipt",
     confirm: "Confirm",
@@ -67,7 +69,8 @@ const copy = {
     purchasePhone: "Téléphone à l’achat",
     accountPhone: "Téléphone du compte",
     submitted: "Date d’envoi",
-    expected: "Fin de garantie estimée",
+    invoiceDate: "Date de facture", receiptDate: "Date d’achat sur le reçu", auto: "Calculée à partir de la date du reçu",
+    unpaid: "Cette commande est impayée.", blocked: "Vérifiez la facture, le produit et la garantie avant de confirmer.",
     expiry: "Fin de garantie",
     proof: "Voir le justificatif",
     confirm: "Confirmer",
@@ -115,24 +118,42 @@ export function renderAppOrderReports(reports, { escapeHtml: e, lang }) {
   </section>`;
 }
 
+export function productReviewState(row) {
+  const { mode, purchaseDate, warrantyEndsOn } = row.app_review_terms || {};
+  if (mode === "invoice" && purchaseDate && warrantyEndsOn) return "invoice";
+  if (mode === "receipt" || mode === "unpaid") return mode;
+  return "blocked";
+}
+
 export function productReviewFields(row, t) {
+  const mode = productReviewState(row);
+  const terms = row.app_review_terms;
   return [
     ["product", row.app_product_kinds?.name_zh_hant || row.product_name],
-    ["channel", t(row.channel)], ["date", row.purchase_date || t("unknown")], ["order", row.order_ref],
+    ["channel", t(row.channel)], ["invoiceDate", terms?.purchaseDate], ["order", row.order_ref],
     ["purchasePhone", row.purchase_phone], ["accountPhone", row.account_phone],
-    ["submitted", new Date(row.created_at).toLocaleString()], ["expected", row.expected_warranty_ends_on],
+    ["submitted", new Date(row.created_at).toLocaleString()],
+    ["expiry", mode === "invoice" ? terms.warrantyEndsOn : t(mode === "receipt" ? "auto" : mode)],
   ];
 }
 
 export function renderProductReviews(rows, { escapeHtml: e, lang }) {
   const t = key => appOrderText(lang, key);
-  return rows.map(row =>
-    '<fieldset data-registration="' + e(row.id) + '">' + productReviewFields(row, t).map(([key, value]) =>
-      '<div><b>' + e(t(key)) + '</b> ' + e(value || "—") + '</div>').join("") +
-    '<label>' + e(t("expiry")) + ' <input type="date" required value="' + e(row.expected_warranty_ends_on || "") + '"></label>' +
-    '<div class="orders-card-actions">' + (row.proof_path ? reviewButton("proof", t) : "") +
-    reviewButton("confirm", t) + reviewButton("reject", t) + '</div><output role="status"></output></fieldset>'
-  ).join("");
+  return rows.map(row => {
+    const mode = productReviewState(row);
+    const fields = productReviewFields(row, t).map(([key, value]) =>
+      `<div><b>${e(t(key))}</b> ${e(value || "—")}</div>`).join("");
+    return `<fieldset data-registration="${e(row.id)}">
+      ${fields}
+      ${mode === "receipt" ? `<label>${e(t("receiptDate"))} <input type="date" required></label>` : ""}
+      <div class="orders-card-actions">
+        ${row.proof_path ? reviewButton("proof", t) : ""}
+        ${mode === "invoice" || mode === "receipt" ? reviewButton("confirm", t) : ""}
+        ${reviewButton("reject", t)}
+      </div>
+      <output role="status"></output>
+    </fieldset>`;
+  }).join("");
 }
 
 function reviewButton(key, t) {
@@ -154,12 +175,12 @@ export async function handleProductReviewClick(event, rows, lang, save, sign, re
     const card = event.target.closest("[data-registration]");
     const row = rows.find(item => item.id === card.dataset.registration);
     const input = card.querySelector("input");
-    if (!row || (action === "confirm" && !input.reportValidity())) return true;
+    if (!row || (action === "confirm" && input && !input.reportValidity())) return true;
     card.disabled = true;
     try {
       if (action === "proof") await openProductProof(row.proof_path, sign);
       else {
-        await save(row.id, action === "confirm", input.value);
+        await save(row.id, action === "confirm", input?.value || null);
         remove(row.id);
         card.remove();
       }

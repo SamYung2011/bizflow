@@ -1,4 +1,4 @@
-import { appOrderText, productReviewFields, openProductProof } from "../../root-site/components/app-order-review.js"
+import { appOrderText, productReviewFields, productReviewState, openProductProof } from "../../root-site/components/app-order-review.js"
 import { loadProductReviews, productProofUrl, reviewProduct } from "../../root-site/data/live-app-orders.js"
 import React, { useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
@@ -128,12 +128,12 @@ export function ProductReviews({ client = supabase }) {
 
   async function act(event, row, action) {
     const input = event.currentTarget.closest("fieldset").querySelector("input")
-    if (action === "confirm" && !input.reportValidity()) return
+    if (action === "confirm" && input && !input.reportValidity()) return
     setBusy(row.id)
     try {
       if (action === "proof") await openProductProof(row.proof_path, path => productProofUrl(path, client))
       else {
-        await reviewProduct(row.id, action === "confirm", input.value, client)
+        await reviewProduct(row.id, action === "confirm", input?.value || null, client)
         query.setQueryData(registrationsKey, rows => rows.filter(item => item.id !== row.id))
       }
     } catch (error) { toastError(t("儲存失敗"), { detail: error }) }
@@ -148,8 +148,10 @@ export function ProductReviews({ client = supabase }) {
     {!isError && data.map(row =>
     <fieldset key={row.id} disabled={busy !== null || isFetching}>
       {productReviewFields(row, label).map(([key, value]) => <div key={key}><strong>{label(key)}</strong> {value || "—"}</div>)}
-      <label>{label("expiry")} <input type="date" required defaultValue={row.expected_warranty_ends_on || ""} /></label>
-      {(row.proof_path ? ["proof", "confirm", "reject"] : ["confirm", "reject"]).map(action =>
-        <button key={action} onClick={e => act(e, row, action)}>{label(action)}</button>)}
+      {productReviewState(row) === "receipt" && <label>{label("receiptDate")} <input type="date" required /></label>}
+      {row.proof_path && <button onClick={e => act(e, row, "proof")}>{label("proof")}</button>}
+      {["receipt", "invoice"].includes(productReviewState(row)) &&
+        <button onClick={e => act(e, row, "confirm")}>{label("confirm")}</button>}
+      <button onClick={e => act(e, row, "reject")}>{label("reject")}</button>
     </fieldset>)}</section>
 }

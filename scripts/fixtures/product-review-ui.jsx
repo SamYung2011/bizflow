@@ -9,7 +9,9 @@ const params = new URLSearchParams(location.search);
 const example = {
   id: "reg-1", source: "manual", status: "pending", product_name: "Adapter",
   app_product_kinds: { name_zh_hant: "DC Adaptor Pro" },
-  purchase_date: "2028-01-31", expected_warranty_ends_on: "2028-02-29", channel: "online", order_ref: "TEST-1",
+  app_review_terms: params.has("mode") ? { mode: params.get("mode") } :
+    { mode: "invoice", purchaseDate: "2026-04-09", warrantyEndsOn: "2028-04-09" },
+  channel: "online", order_ref: "TEST-1",
   proof_path: "test-owner/receipt.pdf", purchase_phone: "+85260000001", account_phone: "+85260000002", created_at: "2026-12-18T00:00:00Z",
 };
 let rows = params.has("empty") ? [] : [example];
@@ -31,7 +33,7 @@ const client = {
     const filters = {};
     return {
       select(fields) {
-        if (fields !== "id" && !fields.split(",").includes("expected_warranty_ends_on")) throw Error("Missing database expiry");
+        if (fields !== "id" && !fields.split(",").includes("app_review_terms")) throw Error("Missing database expiry");
         return this;
       }, eq(key, value) { filters[key] = value; return this; },
       async order() {
