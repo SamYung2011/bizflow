@@ -4710,6 +4710,8 @@ Object.assign(DICT_FR, {
 
 for (const [key, value] of Object.entries({
   "App 產品登記待核實": "App product registrations to review",
+  "產品登記待核實": "Registration reviews",
+  "免費延保": "Free warranty extensions",
   "產品": "Product",
   "購買渠道": "Purchase channel",
   "網店": "Online store",
@@ -4731,6 +4733,8 @@ for (const [key, value] of Object.entries({
 
 for (const [key, value] of Object.entries({
   "App 產品登記待核實": "Enregistrements de produits à vérifier",
+  "產品登記待核實": "Produits à vérifier",
+  "免費延保": "Extensions gratuites",
   "產品": "Produit",
   "購買渠道": "Canal d’achat",
   "網店": "Boutique en ligne",

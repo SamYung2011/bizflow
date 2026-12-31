@@ -3,6 +3,10 @@ import { loadCareReviews, reviewCare } from "../data/live-app-care.js";
 const dictionary = {
   title: ["App 免費延保待確認","App extended warranties to review","Extensions de garantie à vérifier"],
   instruction: ["核實港車北上到期日請到「APP 北上」頁查看該客戶的已批准申請。","Check the approved application on the App Northbound page for the permit expiry.","Vérifiez la date du permis dans la demande approuvée sur la page App Nord."],
+  loading: ["正在讀取…","Loading…","Chargement…"],
+  empty: ["暫無待確認的延保申請","No extensions pending review","Aucune extension à vérifier"],
+  noJoined: ["暫無已加入的產品","No products enrolled","Aucun produit inscrit"],
+  refresh: ["重新整理","Refresh","Actualiser"],
   joined: ["全部已加入","All joined products","Tous les produits inscrits"],
   join: ["確認加入","Confirm enrolment","Confirmer l’inscription"],
   period: ["確認保障期","Confirm coverage period","Confirmer la période"],
@@ -35,17 +39,33 @@ class AppCareReview extends HTMLElement {
   connectedCallback() { this.refresh(); }
   async refresh() {
     const version = ++this.version;
+    const section = element("section"), head = element("div");
+    head.className = "orders-card-head";
+    const title = element("h2", this.t("title"));
+    const status = element("span", this.t("loading"));
+    status.setAttribute("role", "status");
+    const refresh = element("button", this.t("refresh"));
+    refresh.type = "button";
+    refresh.disabled = true;
+    refresh.onclick = () => this.refresh();
+    head.append(title, status, refresh);
+    section.append(head);
+    this.replaceChildren(section);
     try {
       const rows = await loadCareReviews(this.joined, this.client);
       if (version !== this.version || !this.isConnected) return;
       const toggle = element("input"); toggle.type = "checkbox"; toggle.checked = this.joined;
       toggle.onchange = () => { this.joined = toggle.checked; this.refresh(); };
       const label = element("label"); label.append(toggle, this.t("joined"));
-      const section=element("section");
-      section.className="orders-detail-card";
-      section.append(element("h2",this.t("title")),element("p",this.t("instruction")),label,...rows.map(r=>this.form(r)));
-      this.replaceChildren(section);
-    } catch { if (version===this.version) this.replaceChildren(element("p",this.t("error"))); }
+      title.textContent += ` (${rows.length})`;
+      status.textContent = rows.length ? "" : this.t(this.joined ? "noJoined" : "empty");
+      section.append(element("p",this.t("instruction")), label, ...rows.map(r => this.form(r)));
+    } catch {
+      status.setAttribute("role", "alert");
+      status.textContent = this.t("error");
+    } finally {
+      refresh.disabled = false;
+    }
   }
   form(row) {
     const group = element("fieldset"), controls = {};

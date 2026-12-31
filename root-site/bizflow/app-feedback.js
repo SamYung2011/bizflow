@@ -757,15 +757,19 @@ function renderAdapterPanel() {
 }
 
 function renderTabs() {
-  const tabs = state.isAdmin
-    ? [["feedback", "feedbackTab"], ["support", "supportTab"], ["northbound", "northboundTab"], ["insurance", "insuranceTab"], ["offers", "offersTab"], ["banners", "bannersTab"], ["knowledge", "knowledgeTab"], ["prompts", "promptsTab"], ["device", "deviceUnbindTab"], ["devices", "deviceListTab"], ["sim", "simCardTab"]]
-    : [["support", "supportTab"], ["northbound", "northboundTab"], ["insurance", "insuranceTab"], ["offers", "offersTab"], ["banners", "bannersTab"], ["knowledge", "knowledgeTab"], ["device", "deviceUnbindTab"], ["devices", "deviceListTab"]];
+  const tabs = availableAppTabs();
   return `<nav class="app-feedback-tabs" aria-label="${rawE(t("honnmonoAppTitle"))}">
     ${tabs.map(([id, label]) => `<button type="button" class="app-feedback-tab${state.activeTab === id ? " is-active" : ""}" data-app-feedback-tab="${id}" aria-selected="${state.activeTab === id}">${rawE(t(label))}</button>`).join("")}
   </nav>`;
 }
 
 function renderNativePanel() {
+  if (state.canReview && state.activeTab === "registrations") {
+    return `<app-product-reviews lang="${rawE(helpers.lang)}"></app-product-reviews>`;
+  }
+  if (state.canReview && state.activeTab === "care") {
+    return `<app-care-review lang="${rawE(helpers.lang)}"></app-care-review>`;
+  }
   if (["support", "northbound", "insurance", "offers", "banners", "knowledge", "prompts"].includes(state.activeTab)) return "";
   return state.activeTab === "feedback" ? renderFeedbackPanel()
         : state.activeTab === "devices"
@@ -799,7 +803,9 @@ function renderNativePanel() {
 function render(nextHelpers) {
   helpers = nextHelpers;
   const isFeedback = state.activeTab === "feedback";
-  const subtitleKey = state.activeTab === "support" ? "supportSubtitle" : state.activeTab === "northbound" ? "northboundSubtitle" : state.activeTab === "insurance" ? "insuranceSubtitle" : state.activeTab === "offers" ? "offersSubtitle" : state.activeTab === "banners" ? "bannersSubtitle" : state.activeTab === "knowledge" ? "knowledgeSubtitle" : state.activeTab === "prompts" ? "promptsSubtitle" : isFeedback
+  const subtitleKey = state.activeTab === "registrations" ? "registrationsSubtitle"
+    : state.activeTab === "care" ? "careSubtitle"
+    : state.activeTab === "support" ? "supportSubtitle" : state.activeTab === "northbound" ? "northboundSubtitle" : state.activeTab === "insurance" ? "insuranceSubtitle" : state.activeTab === "offers" ? "offersSubtitle" : state.activeTab === "banners" ? "bannersSubtitle" : state.activeTab === "knowledge" ? "knowledgeSubtitle" : state.activeTab === "prompts" ? "promptsSubtitle" : isFeedback
     ? "subtitle"
     : state.activeTab === "devices"
       ? "deviceListSubtitle"
@@ -813,7 +819,7 @@ function render(nextHelpers) {
     </header>
     ${renderTabs()}</div>
     <div data-app-frame-panels>${renderAppFramePanel(state.activeTab, helpers.lang, t, rawE)}</div>
-    <div data-app-native-panel${["support", "northbound", "insurance", "offers", "banners", "knowledge", "prompts"].includes(state.activeTab) ? " hidden" : ""}>${renderNativePanel()}</div>
+    <div data-app-native-panel class="${["registrations", "care"].includes(state.activeTab) ? "app-reviews" : ""}"${["support", "northbound", "insurance", "offers", "banners", "knowledge", "prompts"].includes(state.activeTab) ? " hidden" : ""}>${renderNativePanel()}</div>
   </section>`;
 }
 
@@ -1644,7 +1650,7 @@ function canLeavePrompts() {
 }
 
 function switchAppTab(nextTab) {
-  if (!state || !(state.isAdmin ? ["feedback", "support", "northbound", "insurance", "offers", "banners", "knowledge", "prompts", "device", "devices", "sim"] : ["support", "northbound", "insurance", "offers", "banners", "knowledge", "device", "devices"]).includes(nextTab)) {
+  if (!state || !availableAppTabs().some(([id]) => id === nextTab)) {
     return;
   }
   if (state.activeTab === nextTab) return;
@@ -1658,7 +1664,7 @@ function switchAppTab(nextTab) {
   state.detail = null;
   state.detailError = null;
   state.downloadError = null;
-  if (nextTab === "support" || nextTab === "northbound" || nextTab === "insurance" || nextTab === "offers" || nextTab === "banners" || nextTab === "knowledge" || nextTab === "prompts") {
+  if (nextTab === "registrations" || nextTab === "care" || nextTab === "support" || nextTab === "northbound" || nextTab === "insurance" || nextTab === "offers" || nextTab === "banners" || nextTab === "knowledge" || nextTab === "prompts") {
     activePoller?.pause();
     rerender();
     return;
@@ -1699,6 +1705,19 @@ function switchAppTab(nextTab) {
   activePoller?.resume();
   rerender();
   if (!state.hasLoadedList) void loadList();
+}
+
+function availableAppTabs() {
+  const { isAdmin, canReview } = state;
+  return [
+    ...(isAdmin ? [["feedback", "feedbackTab"]] : []),
+    ["support", "supportTab"], ["northbound", "northboundTab"],
+    ...(canReview ? [["registrations", "registrationsTab"], ["care", "careTab"]] : []),
+    ["insurance", "insuranceTab"], ["offers", "offersTab"], ["banners", "bannersTab"], ["knowledge", "knowledgeTab"],
+    ...(isAdmin ? [["prompts", "promptsTab"]] : []),
+    ["device", "deviceUnbindTab"], ["devices", "deviceListTab"],
+    ...(isAdmin ? [["sim", "simCardTab"]] : []),
+  ];
 }
 
 function onFeedbackClick(event) {
@@ -2143,13 +2162,17 @@ function onFeedbackKeydown(event) {
   if (event.key === "Escape" && state?.selectedId != null) closeDetail();
 }
 
-function createState(historyState, currentUser) {
+function createState(historyState, currentUser, url) {
   const saved =
     historyState && typeof historyState === "object" ? historyState : {};
   const isAdmin = currentUser.isBfAdmin === true;
+  const canReview = currentUser.bizflowMainAccess === true;
+  const requestedTab = saved.activeTab ?? url.searchParams.get("tab");
   return {
     isAdmin,
-    activeTab: !isAdmin
+    canReview,
+    activeTab: canReview && ["registrations", "care"].includes(requestedTab) ? requestedTab
+      : !isAdmin
       ? ["northbound", "insurance", "offers", "banners", "knowledge", "devices"].includes(saved.activeTab) ? saved.activeTab : "support"
       : ["support", "northbound", "insurance", "offers", "banners", "knowledge", "prompts", "device", "devices", "sim"].includes(saved.activeTab)
         ? saved.activeTab
@@ -2214,7 +2237,11 @@ export async function mountPage({
   ]);
   throwIfPageAborted(signal, scope);
   requireFeedbackRouteAccess(currentUser, session, { url, navigation });
-  const nextState = createState(historyState, currentUser);
+  const nextState = createState(historyState, currentUser, url);
+  if (nextState.canReview && globalThis.customElements) {
+    await Promise.all([import("../components/app-product-reviews.js"), import("../components/app-care-review.js")]);
+    throwIfPageAborted(signal, scope);
+  }
   const { unread } = cachedPageUnread(currentUser);
   nextState.loading = nextState.activeTab === "feedback";
   const instance = ++instanceSequence;
@@ -2298,7 +2325,7 @@ export async function mountPage({
       });
       activePoller = poller;
       if (state.activeTab === "feedback") void loadList();
-      if (!["support", "northbound", "insurance", "offers", "banners", "knowledge", "prompts", "device", "sim"].includes(state.activeTab) && !(state.activeTab === "devices" && state.adapters.kind === "setparam")) poller.start(state.activeTab === "devices" ? DEVICES_POLL_INTERVAL_MS : FEEDBACK_POLL_INTERVAL_MS);
+      if (!["support", "northbound", "insurance", "offers", "banners", "knowledge", "prompts", "device", "sim", "registrations", "care"].includes(state.activeTab) && !(state.activeTab === "devices" && state.adapters.kind === "setparam")) poller.start(state.activeTab === "devices" ? DEVICES_POLL_INTERVAL_MS : FEEDBACK_POLL_INTERVAL_MS);
       if ((state.isAdmin && state.activeTab === "device") || (state.activeTab === "devices" && state.adapters.kind !== "setparam")) void otaController.load({ includeLegacy: state.isAdmin });
       if (state.activeTab === "devices") {
         if (state.adapters.kind === "setparam") void setparamController.read();

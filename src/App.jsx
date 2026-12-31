@@ -10,6 +10,7 @@ const OcppChargingView = lazy(() => import("./views/ocpp/OcppCharging.jsx"));
 const OcppUsersView = lazy(() => import("./views/ocpp/OcppUsers.jsx"));
 const OcppFinanceView = lazy(() => import("./views/ocpp/finance/OcppFinance.jsx"));
 const AppSupportView = lazy(() => import("./views/honnmono/AppSupport.jsx"));
+const AppReviewsView = lazy(() => import("./views/honnmono/AppReviews.jsx"));
 const AppNorthboundView = lazy(() => import("./views/honnmono/AppNorthbound.jsx"));
 const AppInsuranceView = lazy(() => import("./views/honnmono/AppInsurance.jsx"));
 const AppPromptsView = lazy(() => import("./views/AppPrompts.jsx"));
@@ -1063,6 +1064,8 @@ export default function App() {
       ...(isBfAdmin ? [{ id: "appFeedback", label: t("用戶反饋"), icon: "chat" }] : []),
       { id: "appSupport", label: t("APP 客服"), icon: "chat" },
       { id: "appNorthbound", label: t("APP 北上"), icon: "car" },
+      { id: "appRegistrations", label: t("產品登記待核實"), icon: "invoice" },
+      { id: "appCare", label: t("免費延保"), icon: "invoice" },
       { id: "appInsurance", label: t("APP 車保"), icon: "car" },
       { id: "appOffers", label: t("APP 優惠"), icon: "money" },
       { id: "appBanners", label: t("APP 橫幅"), icon: "invoice" },
@@ -2084,6 +2087,12 @@ export default function App() {
         {tab === "appNorthbound" && isBizflowMainAllowed && (
           <Suspense fallback={<div>{t("載入北上案件…")}</div>}>
             <AppNorthboundView session={session} />
+          </Suspense>
+        )}
+
+        {(tab === "appRegistrations" || tab === "appCare") && isBizflowMainAllowed && (
+          <Suspense fallback={<div>{t("載入中…")}</div>}>
+            <AppReviewsView tab={tab} />
           </Suspense>
         )}
 

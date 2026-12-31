@@ -1,0 +1,61 @@
+.app-reviews section {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+  padding: clamp(14px, 2vw, 24px);
+  border-radius: 16px;
+  background: #fff;
+  color: #202935;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.app-reviews :is(.orders-card-head, .orders-card-actions, label) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.app-reviews .orders-card-head { width: 100%; gap: 12px; }
+.app-reviews h2 { margin: 0; font-size: 18px; }
+.app-reviews p { margin: 0; }
+.app-reviews [role="status"] { color: #586577; }
+.app-reviews [role="alert"] { color: #b32121; }
+.app-reviews .orders-card-head button { margin-inline-start: auto; }
+.app-reviews [data-review-list] { width: 100%; }
+.app-reviews fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  margin: 12px 0 0;
+  padding: 16px;
+  border: 1px solid #dce3ec;
+  border-radius: 12px;
+  box-sizing: border-box;
+}
+.app-reviews fieldset > div { flex-basis: 100%; }
+.app-reviews legend { font-weight: 600; }
+.app-reviews :is(button, input:not([type="checkbox"]), select) {
+  max-width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  box-sizing: border-box;
+  padding: 6px 12px;
+  font: inherit;
+  color: inherit;
+  background: #fff;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+}
+.app-reviews button { color: #075bc2; cursor: pointer; }
+.app-reviews button.orders-primary { background: #0069ea; color: white; border-color: #0069ea; }
+.app-reviews button:hover { border-color: #0069ea; }
+.app-reviews :disabled { opacity: .6; cursor: default; }

@@ -31,7 +31,7 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
 const originalFetch = globalThis.fetch, originalDocument = globalThis.document, originalWindow = globalThis.window;
 let checks = 0;
 async function check(name, run) { await run(); console.log(`unbind-access ${++checks}: ${name}`); }
-async function mount(isAdmin, saved = {}, lang = 'zh', initialResponder = null) {
+async function mount(isAdmin, saved = {}, lang = 'zh', initialResponder = null, query = '') {
   fixture.user = user(isAdmin); fixture.session = session;
   globalThis.document = new EventTarget();
   document.visibilityState = 'visible';
@@ -56,7 +56,7 @@ async function mount(isAdmin, saved = {}, lang = 'zh', initialResponder = null) 
   const base = createPageScope();
   const scope = { ...base, timeout(fn, ms) { timers.push({ fn, ms }); return 0; }, animationFrame(fn) { fn(); } };
   const controller = await pageModule.mountPage({ scope, signal: scope.signal, historyState: saved,
-    url: new URL('https://fixture.invalid/bizflow/app-feedback.html'), navigation: { hardNavigate() { assert.fail('authorized user redirected'); } } });
+    url: new URL('https://fixture.invalid/bizflow/app-feedback.html' + query), navigation: { hardNavigate() { assert.fail('authorized user redirected'); } } });
   element.outerHTML = controller.page.render({ lang, escapeHtml, icon: () => '' });
   controller.activate(); await tick();
   function event(type, selector, value = '') {
@@ -115,12 +115,43 @@ try {
       try {
         assert.equal(f.controller.captureState().activeTab, 'support');
         assert.match(f.html(), /data-support-frame/);
-        assert.deepEqual([...f.html().matchAll(/data-app-feedback-tab="([^"]+)"/g)].map(m => m[1]), ['support', 'northbound', 'insurance', 'offers', 'banners', 'knowledge', 'device', 'devices']);
+        assert.deepEqual([...f.html().matchAll(/data-app-feedback-tab="([^"]+)"/g)].map(m => m[1]), ['support', 'northbound', 'registrations', 'care', 'insurance', 'offers', 'banners', 'knowledge', 'device', 'devices']);
         assert.doesNotMatch(f.html(), /data-ota-|data-sim-|data-adapter-/);
         for (const tab of ['feedback', 'sim']) await f.tab(tab);
         assert.equal(f.controller.captureState().activeTab, 'support');
         document.dispatchEvent(new Event('visibilitychange')); await tick();
         assert.equal(f.calls.length, 0); assert.equal(f.timers.length, 0);
+      } finally { f.dispose(); }
+    }
+  });
+  await check('main-site employees can deep-link, restore and switch review tabs without starting feedback or device polling', async () => {
+    for (const lang of ['zh', 'en', 'fr']) {
+      for (const [id, tag] of [['registrations', 'app-product-reviews'], ['care', 'app-care-review']]) {
+        for (const saved of [{}, { activeTab: id }]) {
+          const f = await mount(false, saved, lang, null, saved.activeTab ? '' : '?tab=' + id);
+          try {
+            assert.equal(f.controller.captureState().activeTab, id);
+            assert.ok(f.html().includes(`<${tag} lang="${lang}">`));
+            assert.equal(f.calls.length, 0);
+            assert.equal(f.timers.length, 0);
+            await f.tab('northbound');
+            assert.match(f.html(), /data-northbound-frame/);
+            assert.ok(!f.html().includes(`<${tag}`));
+            await f.tab(id);
+            assert.ok(f.html().includes(`<${tag} lang="${lang}">`));
+            assert.equal(f.calls.length, 0);
+          } finally { f.dispose(); }
+        }
+      }
+    }
+  });
+  await check('review access requires the same main-site flag as orders, including URL and restored tabs', async () => {
+    for (const saved of [{}, { activeTab: 'care' }]) {
+      const f = await mount(true, saved, 'zh', null, '?tab=registrations');
+      try {
+        for (const tab of ['registrations', 'care']) await f.tab(tab);
+        assert.equal(f.controller.captureState().activeTab, 'feedback');
+        assert.doesNotMatch(f.html(), /data-app-feedback-tab="(care|registrations)"|<app-(product-reviews|care-review)/);
       } finally { f.dispose(); }
     }
   });

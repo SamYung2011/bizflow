@@ -68,4 +68,18 @@ try{
   }
   await p.getByRole("checkbox").check();
   await p.waitForFunction(()=>reads.at(-1)===true);console.log("ok confirmed products queue");
+  await p.evaluate(() => {
+    document.querySelector("app-care-review").client.rpc = async () => ({ error: new Error("fixture") });
+  });
+  await p.getByRole("button", { name: "重新整理" }).click();
+  await p.getByRole("alert").filter({ hasText: "無法載入" }).waitFor();
+  await p.evaluate(() => {
+    document.querySelector("app-care-review").client.rpc = async () => ({ data: [] });
+  });
+  await p.getByRole("button", { name: "重新整理" }).click();
+  await p.getByText("暫無已加入的產品").waitFor();
+  await p.getByRole("checkbox").uncheck();
+  await p.getByText("暫無待確認的延保申請").waitFor();
+  await p.getByRole("heading", { name: "App 免費延保待確認 (0)" }).waitFor();
+  console.log("ok queue count, empty, error and retry");
 }finally{await browser.close();await server.close();}

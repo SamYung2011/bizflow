@@ -1,3 +1,5 @@
+@import "../components/app-reviews.css";
+
 .app-feedback-page {
   --feedback-line: 1px;
   --feedback-control-height: 35px;
@@ -420,11 +422,13 @@
 
 .app-feedback-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-4);
   border-bottom: var(--feedback-line) solid var(--gray-10);
 }
 
 .app-feedback-tab {
+  white-space: nowrap;
   padding: var(--space-10) var(--space-20);
   border: 0;
   border-bottom: 2px solid transparent;
