@@ -1,7 +1,8 @@
 import "../components/app-care-review.js";
+import "../components/app-product-reviews.js";
 import { orderPageState, orderPageQuery } from "../data/page-query-state.js";
-import { renderAppOrderReports, renderProductReviews, handleProductReviewClick } from "../components/app-order-review.js";
-import { loadAppOrderReports, loadProductReviews, productProofUrl, reviewProduct } from "../data/live-app-orders.js";
+import { renderAppOrderReports } from "../components/app-order-review.js";
+import { loadAppOrderReports } from "../data/live-app-orders.js";
 // bizflow 訂單域：既有订单列表 + R11 港車北上、充電樁意向、營收分析子页。
 // 各子页按需载入自己的快照，避免列表页和 Home 承担无关数据请求。
 
@@ -155,7 +156,6 @@ const dict = {
 export const orderDictionaries = dict;
 
 let appOrderReports = [];
-let productReviews = [];
 
 let data = null;
 let unreadWatermarks = null;
@@ -415,8 +415,10 @@ export function renderOrders(helpers) {
       </button>` : ""}
     </header>
     ${renderDomainSegment(helpers)}
-    ${state.tab === "list" ? renderAppOrderReports(appOrderReports, helpers) + renderProductReviews(productReviews, helpers) : ""}
-    ${state.tab === "list" && liveMode && !liveReadOnly ? `<app-care-review lang="${escapeHtml(lang)}"></app-care-review>` : ""}
+    ${state.tab === "list" && liveMode && !liveReadOnly ? `
+      ${renderAppOrderReports(appOrderReports, helpers)}
+      <app-product-reviews id="app-product-reviews" lang="${e(lang)}"></app-product-reviews>
+      <app-care-review lang="${e(lang)}"></app-care-review>` : ""}
     ${renderDomainContent(helpers)}
   </div>`;
 }
@@ -499,9 +501,6 @@ function onOrderQueryUpdated(event) {
 }
 
 async function onOrdersClick(event) {
-  if (event.target.closest("[data-registration-action]") && await handleProductReviewClick(event, productReviews, currentHelpers?.lang, reviewProduct, productProofUrl, id => {
-    productReviews = productReviews.filter(item => item.id !== id);
-  })) return;
   const domainTab = event.target.closest("[data-orders-domain-tab]");
   if (domainTab) {
     const scope = activeScope;
@@ -695,12 +694,9 @@ export async function mountPage({ scope, signal, historyState = null, navigation
   dateFilter = createOrdersDateFilter();
   dateFilter.restoreState?.(historyState?.dateFilter);
   data = await getOrdersPageData(currentOrderQuery());
-  const [reports, registrations] = liveMode && !liveReadOnly ? await Promise.all([
-    loadAppOrderReports().catch(() => []), loadProductReviews().catch(() => []),
-  ]) : [[], []];
+  const reports = liveMode && !liveReadOnly ? await loadAppOrderReports().catch(() => []) : [];
   throwIfPageAborted(signal, scope);
   appOrderReports = reports;
-  productReviews = registrations;
   const restoredDateFilterState = dateFilter.captureState();
   dateFilter = createOrdersDateFilter(data.dateRange?.to || "");
   dateFilter.restoreState(restoredDateFilterState);

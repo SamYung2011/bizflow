@@ -118,13 +118,13 @@ export function AppOrderReviews({ onOpenInvoice }) {
 const registrationsKey = ["bf", "manual-product-reviews"]
 
 export function ProductReviews({ client = supabase }) {
-  const { t } = useT()
-  const label = key => t(appOrderText("zh", key))
+  const { t, lang } = useT()
+  const label = key => appOrderText(lang, key)
   const query = useQueryClient()
-  const { data = [], isError } = useQuery({ queryKey: registrationsKey, queryFn: () => loadProductReviews(client) })
+  const { data = [], isError, isFetching, refetch } = useQuery({
+    queryKey: registrationsKey, queryFn: () => loadProductReviews(client), retry: false,
+  })
   const [busy, setBusy] = useState(null)
-  if (isError) return <p role="alert">{t("無法載入 App 訂單資料")}</p>
-  if (!data.length) return null
 
   async function act(event, row, action) {
     const input = event.currentTarget.closest("fieldset").querySelector("input")
@@ -140,8 +140,13 @@ export function ProductReviews({ client = supabase }) {
     finally { setBusy(null) }
   }
 
-  return <section><h2>{label("title")}</h2>{data.map(row =>
-    <fieldset key={row.id} disabled={busy !== null}>
+  return <section>
+    <h2>{label("title")} {!isError && !isFetching && `(${data.length})`}</h2>
+    <button type="button" disabled={busy !== null || isFetching} onClick={() => refetch()}>{label("refresh")}</button>
+    {isError ? <p role="alert">{label("loadFailed")}</p> :
+      <p role="status">{label(isFetching ? "loading" : data.length ? "guidance" : "empty")}</p>}
+    {!isError && data.map(row =>
+    <fieldset key={row.id} disabled={busy !== null || isFetching}>
       {productReviewFields(row, label).map(([key, value]) => <div key={key}><strong>{label(key)}</strong> {value || "—"}</div>)}
       <label>{label("expiry")} <input type="date" required defaultValue={row.expected_warranty_ends_on || ""} /></label>
       {(row.proof_path ? ["proof", "confirm", "reject"] : ["confirm", "reject"]).map(action =>

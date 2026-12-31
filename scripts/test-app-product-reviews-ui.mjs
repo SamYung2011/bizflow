@@ -27,7 +27,20 @@ try {
     const url = server.resolvedUrls.local[0] + "registration-check?app=" + app;
     await page.goto(url + "&empty=1");
     await page.waitForFunction(() => window.reads === 1);
-    assert.equal(await page.getByText("App 產品登記待核實").count(), 0);
+    await page.getByRole("heading", { name: "App 產品登記待核實 (0)" }).waitFor();
+    await page.getByText("暫無待核實的登記").waitFor();
+    await page.evaluate(() => window.addRegistration());
+    await page.getByRole("button", { name: "重新整理" }).click();
+    await page.getByRole("heading", { name: "App 產品登記待核實 (1)" }).waitFor();
+    await page.getByText("DC Adaptor Pro").waitFor();
+    assert.equal(await page.evaluate(() => window.reads), 2);
+    await page.goto(url + "&error=1");
+    await page.getByRole("alert").filter({ hasText: "無法載入登記" }).waitFor();
+    assert.equal(await page.getByText("暫無待核實的登記").count(), 0);
+    await page.evaluate(() => { window.failRead = false; });
+    await page.getByRole("button", { name: "重新整理" }).click();
+    await page.getByText("DC Adaptor Pro").waitFor();
+    assert.equal(await page.evaluate(() => window.saved), undefined);
     await page.goto(url);
     await page.getByText("DC Adaptor Pro").waitFor();
     assert.equal(await page.getByText("+85260000001", { exact: false }).count(), 1);
@@ -43,17 +56,29 @@ try {
     await receipt.close();
     await page.locator('input[type=date]').fill("2028-03-01");
     await page.getByRole("button", { name: "確認", exact: true }).click();
-    await page.getByText("App 產品登記待核實").waitFor({ state: "detached" });
+    await page.getByRole("heading", { name: "App 產品登記待核實 (0)" }).waitFor();
+    await page.getByText("暫無待核實的登記").waitFor();
+    assert.equal(await page.locator("fieldset").count(), 0);
     const saved = await page.evaluate(() => ({ values: window.saved, filters: window.filters }));
     assert.equal(saved.values.status, "confirmed"); assert.equal(saved.values.warranty_ends_on, "2028-03-01");
     assert.equal(saved.values.reviewed_by, "staff-1"); assert.ok(Date.parse(saved.values.reviewed_at));
     assert.deepEqual(saved.filters, { id: "reg-1", source: "manual", status: "pending" });
     await page.goto(url);
     await page.getByRole("button", { name: "不通過" }).click();
-    await page.getByText("App 產品登記待核實").waitFor({ state: "detached" });
+    await page.getByRole("heading", { name: "App 產品登記待核實 (0)" }).waitFor();
+    await page.getByText("暫無待核實的登記").waitFor();
+    assert.equal(await page.locator("fieldset").count(), 0);
     const rejected = await page.evaluate(() => window.saved);
     assert.equal(rejected.status, "rejected");
     assert.equal(rejected.warranty_ends_on, null);
+    if (app === "root") {
+      for (const [lang, refresh] of [["en", "Refresh"], ["fr", "Actualiser"]]) {
+        await page.goto(url + "&lang=" + lang);
+        await page.getByText("DC Adaptor Pro").waitFor();
+        await page.getByRole("button", { name: refresh }).waitFor();
+        assert.ok(await page.locator("section").evaluate(el => el.scrollWidth <= el.clientWidth));
+      }
+    }
     console.log(app + " passed"); await page.close();
   }
 } finally { await browser.close(); await server.close(); }

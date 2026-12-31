@@ -1,6 +1,8 @@
 const copy = {
   zh: {
     title: "App 產品登記待核實",
+    refresh: "重新整理", loading: "正在讀取…", empty: "暫無待核實的登記", loadFailed: "無法載入登記，請重新整理。",
+    guidance: "確認只會登記產品和保養。若要讓客戶在 App 查閱原單，請先核對原始發票，再到訂單詳情儲存「App 訂單的發票電話」。",
     product: "產品",
     channel: "購買渠道",
     online: "網店",
@@ -25,6 +27,8 @@ const copy = {
   },
   en: {
     title: "App product registrations to review",
+    refresh: "Refresh", loading: "Loading…", empty: "No registrations to review", loadFailed: "Couldn’t load registrations. Please refresh.",
+    guidance: "Confirmation registers the product and warranty. For app access to the order, check the original invoice and save the invoice phone in order details.",
     product: "Product",
     channel: "Purchase channel",
     online: "Online store",
@@ -49,6 +53,8 @@ const copy = {
   },
   fr: {
     title: "Enregistrements de produits à vérifier",
+    refresh: "Actualiser", loading: "Chargement…", empty: "Aucun enregistrement à vérifier", loadFailed: "Chargement impossible. Veuillez actualiser.",
+    guidance: "La confirmation enregistre le produit et la garantie. Pour rendre la commande visible dans l’application, vérifiez la facture originale et enregistrez son numéro de téléphone dans la fiche de commande.",
     product: "Produit",
     channel: "Canal d’achat",
     online: "Boutique en ligne",
@@ -119,19 +125,19 @@ export function productReviewFields(row, t) {
 }
 
 export function renderProductReviews(rows, { escapeHtml: e, lang }) {
-  if (!rows.length) return "";
   const t = key => appOrderText(lang, key);
-  return '<section class="orders-detail-card"><h2>' + e(t("title")) + '</h2>' + rows.map(row =>
+  return rows.map(row =>
     '<fieldset data-registration="' + e(row.id) + '">' + productReviewFields(row, t).map(([key, value]) =>
       '<div><b>' + e(t(key)) + '</b> ' + e(value || "—") + '</div>').join("") +
     '<label>' + e(t("expiry")) + ' <input type="date" required value="' + e(row.expected_warranty_ends_on || "") + '"></label>' +
     '<div class="orders-card-actions">' + (row.proof_path ? reviewButton("proof", t) : "") +
     reviewButton("confirm", t) + reviewButton("reject", t) + '</div><output role="status"></output></fieldset>'
-  ).join("") + '</section>';
+  ).join("");
 }
 
 function reviewButton(key, t) {
-  return '<button type="button" class="orders-secondary" data-registration-action="' + key + '">' + t(key) + '</button>';
+  const style = key === "confirm" ? "orders-primary" : "orders-secondary";
+  return `<button type="button" class="${style}" data-registration-action="${key}">${t(key)}</button>`;
 }
 
 export async function openProductProof(path, sign) {
@@ -155,8 +161,7 @@ export async function handleProductReviewClick(event, rows, lang, save, sign, re
       else {
         await save(row.id, action === "confirm", input.value);
         remove(row.id);
-        if (rows.length > 1) card.remove();
-        else card.closest("section").remove();
+        card.remove();
       }
     } catch {
       card.querySelector("output").textContent = appOrderText(lang, "failed");

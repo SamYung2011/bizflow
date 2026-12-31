@@ -746,6 +746,62 @@ button.order-card__phone:focus-visible {
   white-space: nowrap;
 }
 
+app-product-reviews .orders-card-title,
+app-product-reviews [data-review-refresh] {
+  flex: none;
+}
+
+app-product-reviews .orders-card-head span[role] {
+  flex: 1;
+  color: var(--gray-50);
+}
+
+app-product-reviews [data-review-count] {
+  color: var(--blue);
+}
+
+app-product-reviews [data-registration] {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: center;
+  gap: var(--space-10);
+  margin: 0;
+  padding: var(--space-20) 0 0;
+  border: 0;
+  border-top: 1px solid var(--gray-10);
+  overflow-wrap: anywhere;
+}
+
+app-product-reviews [data-registration] + [data-registration] {
+  margin-top: var(--space-20);
+}
+
+app-product-reviews [data-registration] b {
+  display: block;
+  color: var(--gray-50);
+  font-weight: var(--font-description-weight);
+  margin-bottom: var(--space-4);
+}
+
+app-product-reviews [data-registration] label,
+app-product-reviews .orders-card-actions {
+  grid-column: span 2;
+}
+
+app-product-reviews .orders-card-actions {
+  justify-content: flex-end;
+}
+
+app-product-reviews [data-registration] output:not(:empty),
+app-product-reviews .orders-card-head span[role="alert"] {
+  grid-column: 1 / -1;
+  color: var(--red-strong);
+}
+
+app-product-reviews [data-registration] output:empty {
+  display: none;
+}
+
 .orders-card-actions {
   display: flex;
   flex: none;
