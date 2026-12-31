@@ -154,6 +154,36 @@ await check('invoice snapshots and legacy inventory respect the original issue d
   }
 });
 
+await check('a zero-warranty sale deducts stock without assigning any legacy warranty serial', async () => {
+  const line = { ...formItem, product_id: adaptor.id, warranty_months: 0 };
+  const { writes, tables, calls } = harness([line], {
+    invoice: { date: '2026-11-19' }, stock: [{ ...adaptorStock }], products: [adaptor]
+  });
+  tables.inventory.push({ id: 'serial', product_id: adaptor.id, status: 'In Stock' });
+  await writes.markLiveOrderPaid('order');
+  assert.equal(tables.inventory_stock[0].qty, 9);
+  assert.equal(tables.inventory_movements[0].delta, -1);
+  assert.equal(tables.inventory[0].status, 'In Stock');
+  assert.ok(!calls.some(call => call.table === 'inventory'));
+});
+
+await check('only covered units consume serials when a single product has mixed warranty terms', async () => {
+  const line = { ...formItem, product_id: adaptor.id };
+  const { writes, tables } = harness([{ ...line, warranty_months: 0 }, { ...line, qty: 2 }], {
+    invoice: { date: '2026-11-19' }, stock: [{ ...adaptorStock }], products: [adaptor]
+  });
+  for (const id of ['first', 'second', 'third']) {
+    tables.inventory.push({ id, product_id: adaptor.id, status: 'In Stock' });
+  }
+  await writes.markLiveOrderPaid('order');
+  assert.equal(tables.inventory_stock[0].qty, 7);
+  assert.deepEqual(tables.inventory_movements.map(row => row.delta), [-3]);
+  assert.deepEqual(tables.stock_deduction_audit.map(row => row.mapped_qty), [1, 2]);
+  assert.deepEqual(tables.inventory.map(row => [row.status, row.warranty_end]), [
+    ['Sold', '2027-11-19'], ['Sold', '2027-11-19'], ['In Stock', undefined]
+  ]);
+});
+
 await check('pay a Framer order with a verified alias and no stored product ID', async () => {
   const { writes, tables, calls } = harness([formItem], {
     invoice: formInvoice, stock: [{ ...adaptorStock }],

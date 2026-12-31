@@ -633,7 +633,9 @@ async function payLiveOrderRecord(context, invoice, { deleteInvoiceOnFailure = f
     // own term when multiple lines draw from the same stock.
     const warrantyProducts = deductions
       .filter(({ product }) => Number(product.warranty_months) > 0)
-      .flatMap(({ product, itemRows }) => itemRows.map(item => ({ product, ...item })));
+      .flatMap(({ product, itemRows }) => itemRows
+        .filter(item => item.warrantyMonths > 0)
+        .map(item => ({ product, ...item })));
     if (warrantyProducts.length) {
       const legacyResult = await client.from("inventory")
         .select("*")
