@@ -40,14 +40,15 @@ assert.match(writes, /await invalidateLiveTables\("invoices", "warranty_renewals
 assert.doesNotMatch(writes, /\.from\("invoices"\)|\.from\("customers"\)|WhatsApp|wa_/,
   "renewal must not generate revenue documents or outbound messages");
 
+const terms = await read("supabase/functions/_shared/invoice-document/warranty.js");
 const warrantyBuilder = snapshots.slice(
   snapshots.indexOf("async function buildWarrantySnapshot"),
   snapshots.indexOf("async function buildTasksSnapshot")
 );
-assert.match(warrantyBuilder, /customerSource\.invoicesByRoot[\s\S]*for \(const invoice of invoices\)[\s\S]*normalizedInvoiceItems\(invoice\)[\s\S]*addMonths\(invoice\.date, months\)/,
+assert.match(warrantyBuilder, /customerSource\.invoicesByRoot[\s\S]*for \(const invoice of invoices\)[\s\S]*normalizedInvoiceItems\(invoice\)[\s\S]*warrantyFor\(invoice, item\)/,
   "the production warranty list must retain its invoice-line derivation path");
 assert.match(warrantyBuilder, /allRows\("warranty_renewals", "created_at", false\)/);
-assert.match(warrantyBuilder, /latestRenewalByLine[\s\S]*warrantyRenewalKey\(invoice\.id, product\.id\)[\s\S]*const expiry = renewal \? formatDate\(renewal\.new_end\) : addMonths\(invoice\.date, months\)/,
+assert.match(terms, /latestRenewalByLine[\s\S]*warrantyRenewalKey\(invoice\.id, product\.id\)[\s\S]*const expiry = renewal\?\.new_end \?\? addMonthsClamped\(invoice\.date, months\)/,
   "the latest renewal must overlay, not replace, the invoice-derived warranty source");
 assert.match(warrantyBuilder, /latestRenewal:[\s\S]*months:[\s\S]*paidAt:[\s\S]*newEnd:/);
 assert.doesNotMatch(warrantyBuilder, /allRows\("inventory"|inventory_id|warranty_end/);
@@ -66,7 +67,7 @@ for (const [snapshot, previousVersion] of cacheVersionsBeforeWrite) {
 }
 assert.match(tableCache, /export async function invalidateLiveTableCache[\s\S]*snapshotsForTables\(targets\)[\s\S]*markLiveSnapshotCacheStale\(\[\.\.\.snapshots\]\)/,
   "table invalidation must mark every dependent snapshot stale without evicting its IDB value");
-assert.match(tableCache, /SNAPSHOT_CONTRACT_GENERATIONS[\s\S]*\["home\.json", [1-9]\d*\][\s\S]*\["warranty\.json", 2\]/,
+assert.match(tableCache, /SNAPSHOT_CONTRACT_GENERATIONS[\s\S]*\["home\.json", [1-9]\d*\][\s\S]*\["warranty\.json", 3\]/,
   "pre-release cached rows without invoice/product write keys must be rejected on rollout");
 assert.match(snapshots, /LIVE_SNAPSHOT_INVALIDATED_EVENT[\s\S]*invalidateProviderSnapshotMemo\(snapshots\)[\s\S]*LIVE_BUILDERS\.delete/,
   "snapshot invalidation must also evict provider and live-builder memory state");

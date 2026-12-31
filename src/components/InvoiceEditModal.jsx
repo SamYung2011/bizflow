@@ -55,7 +55,7 @@ export default function InvoiceEditModal({ invoice, onClose, onSaved }) {
       if (name === "押金") { extras.deposit = { enabled: true, amount: p }; continue }
       if (name === "優惠") { extras.discount = { enabled: true, amount: Math.abs(p) }; continue }
       if (name === "手續費") { extras.surcharge = { enabled: true, amount: p }; continue }
-      normalItems.push({ id: it.id || mkItem().id, name, qty: Number(it.qty) || 1, price: p, warehouse_id: it.warehouse_id || null, imei_code: it.imei_code || "" })
+      normalItems.push({ id: it.id || mkItem().id, name, warranty_months: it.warranty_months, qty: Number(it.qty) || 1, price: p, warehouse_id: it.warehouse_id || null, imei_code: it.imei_code || "" })
     }
     setEditInvItems(normalItems.length > 0 ? normalItems : [mkItem()])
     setEditInvExtras(extras)
@@ -66,7 +66,7 @@ export default function InvoiceEditModal({ invoice, onClose, onSaved }) {
   // ── 保存 ─────────────────────────────────────────────────
   async function handleSaveInvoice() {
     if (!invoice) return
-    const cleanItems = attachWarrantySnapshot(editInvItems.filter(it => it.name || it.qty || it.price), products)
+    const cleanItems = attachWarrantySnapshot(editInvItems.filter(it => it.name || it.qty || it.price), products, invoice.date)
     const finalItems = [...cleanItems]
     if (editInvExtras.deposit?.enabled && Number(editInvExtras.deposit.amount)) {
       finalItems.push({ id: mkItem().id, name: "押金", qty: 1, price: Number(editInvExtras.deposit.amount) })
@@ -189,7 +189,7 @@ export default function InvoiceEditModal({ invoice, onClose, onSaved }) {
           {editInvItems.map((item, idx) => (
             <React.Fragment key={item.id}>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 56px 90px 72px 36px", gap: 6, marginBottom: isDcAdaptorProLineItem(item, { products, lineItemAliases }) ? 6 : 8 }}>
-                <input value={item.name} onChange={e => updateEditInvItem(idx, { name: e.target.value })} placeholder={t("產品名")} style={{ padding: "9px 12px", borderRadius: 10, border: "1px solid #e0e0e0", fontSize: 14, outline: "none" }} />
+                <input value={item.name} onChange={e => updateEditInvItem(idx, { name: e.target.value, warranty_months: undefined })} placeholder={t("產品名")} style={{ padding: "9px 12px", borderRadius: 10, border: "1px solid #e0e0e0", fontSize: 14, outline: "none" }} />
                 <input type="number" value={item.qty} onChange={e => updateEditInvItem(idx, { qty: parseInt(e.target.value) || 0 })} style={{ padding: "9px 12px", borderRadius: 10, border: "1px solid #e0e0e0", fontSize: 14, outline: "none", textAlign: "center" }} />
                 <input type="number" value={item.price} onChange={e => updateEditInvItem(idx, { price: parseFloat(e.target.value) || 0 })} style={{ padding: "9px 12px", borderRadius: 10, border: "1px solid #e0e0e0", fontSize: 14, outline: "none" }} />
                 <select value={item.warehouse_id || ''} onChange={e => updateEditInvItem(idx, { warehouse_id: e.target.value || null })} title={t("扣庫存的倉庫（不顯示在發票/收據上）")} style={{ padding: "9px 6px", borderRadius: 10, border: "1px solid #e0e0e0", fontSize: 13, outline: "none", background: "#fff" }}>

@@ -3,7 +3,7 @@
 //
 // 部署：
 //   - 在 Supabase Dashboard → Edge Functions → New Function → 命名 "forms-buy"
-//   - 粘貼此檔案內容
+//   - 一併部署 ../_shared/invoice-document/ 的共用保修計算
 //   - 把 "Verify JWT with legacy secret" 開關**關掉**（不然 Framer 沒帶 JWT 會 401）
 //   - Deploy
 //   - 拿到 URL: https://qxcmimgqsrwkrhqhzpga.supabase.co/functions/v1/forms-buy
@@ -11,6 +11,7 @@
 //
 // SUPABASE_SERVICE_ROLE_KEY 已自動注入，無需配置
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import { invoiceWarrantyMonths } from "../_shared/invoice-document/warranty.js";
 
 const SUPA_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -177,6 +178,7 @@ Deno.serve(async (req) => {
   //   2a. line_item_aliases 命中：用 alias.products[0].product_id 拉 active 產品（跟 Shopify sync 一致）
   //   2b. fallback：products 表 normalize 模糊匹配 + 排除 _archived
   //   2c. 多條同名 active：優先 "推廣/限時/優惠"，否則 matches[0]
+  const invoiceDate = new Date().toISOString().slice(0, 10);
   type Item = { name: string; qty: number; price: number; warranty_months?: number };
   let items: Item[] = [];
   if (productNames.length > 0) {
@@ -214,7 +216,7 @@ Deno.serve(async (req) => {
         qty: 1,
         price: p?.price ? Number(p.price) : 0,
       };
-      if (p?.warranty_months) item.warranty_months = Number(p.warranty_months);
+      if (p?.warranty_months) item.warranty_months = invoiceWarrantyMonths(invoiceDate, p.warranty_months);
       return item;
     });
   }
@@ -237,7 +239,7 @@ Deno.serve(async (req) => {
     .from("invoices")
     .insert({
       customer_id: customerId,
-      date: new Date().toISOString().slice(0, 10),
+      date: invoiceDate,
       items,
       total,
       status: "Unpaid",

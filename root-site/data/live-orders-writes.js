@@ -1,3 +1,4 @@
+import { addMonthsClamped, invoiceWarrantyMonths } from "../../supabase/functions/_shared/invoice-document/warranty.js";
 import { fetchAllTable, getCurrentUser, getSession, getSupabaseClient } from "./auth.js";
 import { fetchAllTablePages } from "./fetch-all-pages.js";
 import { invalidateOrderQueriesAfterWrite } from "./live-orders-query.js";
@@ -386,7 +387,7 @@ async function framerPaymentTargets(client, productItems, aliases) {
   });
 }
 
-async function buildOrderPaymentPlan(client, invoiceItems, framerAliases = null) {
+async function buildOrderPaymentPlan(client, invoiceItems, invoiceDate, framerAliases = null) {
   const productItems = invoiceItems.filter(isPayableProduct);
   if (!productItems.length) throw new Error("Order requires at least one product");
   const targets = framerAliases
@@ -413,16 +414,17 @@ async function buildOrderPaymentPlan(client, invoiceItems, framerAliases = null)
     if (!product) throw new Error("One or more selected products no longer exist");
     if (product.is_virtual === true || product.category === "_archived") continue;
     const warehouseId = item.warehouse_id || defaultWarehouseId;
+    const warrantyMonths = invoiceWarrantyMonths(invoiceDate, item.warranty_months ?? product.warranty_months);
     if (item.product_id) {
       item.warehouse_id = warehouseId;
-      if (item.warranty_months == null && product.warranty_months != null) {
-        item.warranty_months = Number(product.warranty_months);
+      if (item.warranty_months != null || product.warranty_months != null) {
+        item.warranty_months = warrantyMonths;
       }
     }
     const key = `${product.id}|${warehouseId}`;
     const row = deductionsByKey.get(key) ?? { product, warehouseId, qty: 0, itemRows: [] };
     row.qty += qty;
-    row.itemRows.push({ name: item.name, qty });
+    row.itemRows.push({ name: item.name, qty, warrantyMonths });
     deductionsByKey.set(key, row);
   }
   return { products, deductions: [...deductionsByKey.values()] };
@@ -434,13 +436,14 @@ async function insertUnpaidLiveOrder(context, { customerId, invoicePhone, salesp
   const invoiceItems = finalInvoiceItems(items, fees);
   const total = invoiceTotal(invoiceItems);
   if (total <= 0) throw new Error("Order total must be greater than zero");
-  const paymentPlan = await buildOrderPaymentPlan(client, invoiceItems);
+  const invoiceDate = hongKongDate();
+  const paymentPlan = await buildOrderPaymentPlan(client, invoiceItems, invoiceDate);
   const invoice = await insertInvoiceWithRetry(client, (invoiceNumber) => ({
     invoice_number: invoiceNumber,
     customer_id: customerId,
     app_order_phone: normalizeAppOrderPhone(invoicePhone),
     salesperson_id: salespersonId || null,
-    date: hongKongDate(),
+    date: invoiceDate,
     items: invoiceItems,
     total,
     status: "Unpaid",
@@ -542,7 +545,7 @@ async function payLiveOrderRecord(context, invoice, { deleteInvoiceOnFailure = f
     const framerAliases = needsFramerMapping
       ? await fetchAllTable("line_item_aliases", "created_at", true, "id", { refresh: true })
       : null;
-    const { products, deductions } = paymentPlan ?? await buildOrderPaymentPlan(client, invoiceItems, framerAliases);
+    const { products, deductions } = paymentPlan ?? await buildOrderPaymentPlan(client, invoiceItems, invoice.date, framerAliases);
     const aliases = framerAliases ?? await allRows("line_item_aliases", "created_at");
     const commission = commissionAmount({ ...invoice, items: invoiceItems }, products, aliases);
     const claimResult = await client.from("invoices")
@@ -626,7 +629,11 @@ async function payLiveOrderRecord(context, invoice, { deleteInvoiceOnFailure = f
       throwIfError(auditResult.error);
     }
 
-    const warrantyProducts = deductions.filter((deduction) => Number(deduction.product.warranty_months) > 0);
+    // A delayed payment still uses the issue date. Keep each invoice line's
+    // own term when multiple lines draw from the same stock.
+    const warrantyProducts = deductions
+      .filter(({ product }) => Number(product.warranty_months) > 0)
+      .flatMap(({ product, itemRows }) => itemRows.map(item => ({ product, ...item })));
     if (warrantyProducts.length) {
       const legacyResult = await client.from("inventory")
         .select("*")
@@ -639,11 +646,9 @@ async function payLiveOrderRecord(context, invoice, { deleteInvoiceOnFailure = f
         list.push(row);
         availableByProduct.set(row.product_id, list);
       }
-      const invoiceDate = new Date();
       for (const deduction of warrantyProducts) {
-        const warrantyEnd = new Date(invoiceDate);
-        warrantyEnd.setMonth(warrantyEnd.getMonth() + Number(deduction.product.warranty_months));
-        const rows = (availableByProduct.get(deduction.product.id) ?? []).slice(0, deduction.qty);
+        const warrantyEnd = addMonthsClamped(invoice.date, deduction.warrantyMonths);
+        const rows = (availableByProduct.get(deduction.product.id) ?? []).splice(0, deduction.qty);
         for (const row of rows) {
           recovery.inventory.push({
             id: row.id,
@@ -659,7 +664,7 @@ async function payLiveOrderRecord(context, invoice, { deleteInvoiceOnFailure = f
             status: "Sold",
             customer_id: invoice.customer_id,
             sold_date: hongKongDate(),
-            warranty_end: warrantyEnd.toISOString().slice(0, 10),
+            warranty_end: warrantyEnd,
             invoice_id: invoice.id
           }).eq("id", row.id);
           throwIfError(legacyUpdate.error);

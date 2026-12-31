@@ -8,6 +8,8 @@ const CACHE_PREFIX = `${CACHE_FAMILY_PREFIX}v${CACHE_VERSION}:`;
 const MEMORY_CACHE = new Map();
 const MAX_ENTRIES_PER_SCOPE = 12;
 const FRESH_MS = 60_000;
+// Expiry dates may have changed even for otherwise unchanged invoices.
+const WARRANTY_QUERIES = new Set(["warranty-page", "customer-detail", "home-dashboard"]);
 
 function storage() {
   try {
@@ -32,7 +34,8 @@ function scopePrefix(userId, namespace) {
 }
 
 function cacheKey(userId, namespace, query) {
-  return `${scopePrefix(userId, namespace)}${encodeURIComponent(liveQueryKey(query))}`;
+  const generation = WARRANTY_QUERIES.has(namespace) ? "w146:" : "";
+  return `${scopePrefix(userId, namespace)}${generation}${encodeURIComponent(liveQueryKey(query))}`;
 }
 
 function parseEntry(raw) {

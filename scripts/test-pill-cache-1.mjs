@@ -105,9 +105,9 @@ assert.match(tableCacheSource, /export const LIVE_TABLE_CACHE_TTL_MS = 10 \* 60_
   "PILL-cache-1 must not change the approved ten-minute table TTL");
 
 for (const [snapshot, generation] of [
-  ["home.json", 3],
+  ["home.json", 4],
   ["customers.json", 2],
-  ["warranty.json", 2],
+  ["warranty.json", 3],
   ["orders.json", 2],
   ["pending-deduction.json", 1]
 ]) {

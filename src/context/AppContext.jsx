@@ -1,7 +1,8 @@
 import { createContext, useContext, useState, useEffect, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { supabase, fetchAllTable } from '../lib/supabaseClient.js'
-import { isNonWarrantyItem, itemWarrantyMonths } from '../lib/warranty.js'
+import { fetchAllTablePages } from '../../root-site/data/fetch-all-pages.js'
+import { createInvoiceWarrantyLookup } from '../../supabase/functions/_shared/invoice-document/warranty.js'
 import { fmtInvNum } from '../lib/invoiceHelpers.js'
 import { isStaffAppEmbed } from '../lib/appEmbed.js'
 import { useAppEmbedVisible } from '../lib/appEmbedVisibility.js'
@@ -63,6 +64,15 @@ export function AppProvider({ children }) {
   // 批 3：invoices / inventory
   // invoices 高頻：staleTime: 0（同上）
   const qInvoices = useQuery({ queryKey: ['bf', 'invoices'], queryFn: () => fetchAllTable('invoices', 'date', false), enabled: loadMainTables, staleTime: 0 })
+  const qRenewals = useQuery({
+    queryKey: ['bf', 'warranty_renewals', userId],
+    queryFn: () => fetchAllTablePages({
+      client: supabase, table: 'warranty_renewals', orderCol: 'created_at', ascending: false,
+      columns: 'id,invoice_id,product_id,created_at,new_end',
+    }),
+    enabled: loadMainTables && !!qInvoices.data?.length && (tab === 'dashboard' || tab === 'warranty'),
+    staleTime: 0,
+  })
   const qInventory = useQuery({ queryKey: ['bf', 'inventory'], queryFn: () => fetchAllTable('inventory', null), enabled: loadMainTables && isInvoicesTab })
 
   // 批 4：員工/任務/反饋/更新日誌/WhatsApp/companies 等
@@ -175,9 +185,9 @@ export function AppProvider({ children }) {
 
   // 匯總錯誤
   useEffect(() => {
-    const errs = (isAppEmbed ? [qEmployees.error] : [qProducts.error, qInventory.error, qCustomers.error, qInvoices.error]).filter(Boolean)
+    const errs = (isAppEmbed ? [qEmployees.error] : [qProducts.error, qInventory.error, qCustomers.error, qInvoices.error, qRenewals.error]).filter(Boolean)
     if (errs.length > 0) setLoadError(errs[0].message || String(errs[0]))
-  }, [isAppEmbed, qEmployees.error, qProducts.error, qInventory.error, qCustomers.error, qInvoices.error])
+  }, [isAppEmbed, qEmployees.error, qProducts.error, qInventory.error, qCustomers.error, qInvoices.error, qRenewals.error])
 
   // ─────────────────────────────────────────────────────────────
   // 跨 view 共用的派生 helper（從 App.jsx 推進 AppContext）
@@ -376,13 +386,7 @@ export function AppProvider({ children }) {
     return map
   }, [customers])
 
-  const productByName = useMemo(() => {
-    const map = new Map()
-    for (const p of products) {
-      if (p?.name && !map.has(p.name)) map.set(p.name, p)
-    }
-    return map
-  }, [products])
+  const warrantyFor = useMemo(() => createInvoiceWarrantyLookup(products, qRenewals.data), [products, qRenewals.data])
 
   // 保修提醒（dashboard 用「30 天內到期」短期版）
   const warrantyItems = useMemo(() => {
@@ -393,12 +397,9 @@ export function AppProvider({ children }) {
       if (!Array.isArray(inv.items) || !inv.date) continue
       const cust = customerById.get(inv.customer_id)
       for (const item of inv.items) {
-        if (isNonWarrantyItem(item.name)) continue
-        const prod = productByName.get(item.name)
-        const months = itemWarrantyMonths(item, prod)
-        if (!months) continue
-        const wEnd = new Date(inv.date)
-        wEnd.setMonth(wEnd.getMonth() + months)
+        const end = warrantyFor(inv, item)?.expiry
+        if (!end) continue
+        const wEnd = new Date(end)
         if (wEnd >= today && wEnd <= in30) {
           results.push({ customer: cust, customerName: cust?.name || "—", productName: item.name, invoiceNum: fmtInvNum(inv), invoiceDate: inv.date, warrantyEnd: wEnd.toISOString().slice(0, 10), daysLeft: Math.ceil((wEnd - today) / (1000 * 60 * 60 * 24)) })
         }
@@ -408,7 +409,7 @@ export function AppProvider({ children }) {
       if (!!a.customer !== !!b.customer) return a.customer ? -1 : 1
       return a.daysLeft - b.daysLeft
     })
-  }, [invoices, customerById, productByName])
+  }, [invoices, customerById, warrantyFor])
 
   // 庫存不足 SKU（活 SKU + 非父 + 非停售 + 非虛擬 + 所有倉庫合計 <= 0）
   const outOfStockSkus = useMemo(() => {
@@ -456,12 +457,9 @@ export function AppProvider({ children }) {
       const cust = customerById.get(inv.customer_id)
       if (!cust) continue
       for (const item of inv.items) {
-        if (isNonWarrantyItem(item.name)) continue
-        const prod = productByName.get(item.name)
-        const months = itemWarrantyMonths(item, prod)
-        if (!months) continue
-        const wEnd = new Date(inv.date)
-        wEnd.setMonth(wEnd.getMonth() + months)
+        const end = warrantyFor(inv, item)?.expiry
+        if (!end) continue
+        const wEnd = new Date(end)
         if (wEnd >= expiredCutoff && wEnd <= upcomingCutoff) {
           const daysLeft = Math.ceil((wEnd - today) / (1000 * 60 * 60 * 24))
           let bucket
@@ -486,7 +484,7 @@ export function AppProvider({ children }) {
       }
     }
     return results.sort((a, b) => a.daysLeft - b.daysLeft)
-  }, [invoices, customerById, productByName])
+  }, [invoices, customerById, warrantyFor])
 
   // useMemo 包 context value：上次 P2 指出「30+ 字段擠一個 object，每次 render 都新建 → 所有 useAppContext 消費者全部 re-render」。
   // 包後只在依賴變化時重建 value、再傳下去（setters 是 React 穩定引用，不列入 deps）。

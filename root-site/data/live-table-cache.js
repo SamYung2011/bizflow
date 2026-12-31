@@ -12,13 +12,13 @@ const CACHE_STORE_NAME = "rows";
 // joins are embedded in their affected payloads; members.json separately bumps
 // when member fields or company-bound identity visibility semantics change.
 const SNAPSHOT_CONTRACT_GENERATIONS = new Map([
-  ["home.json", 3],
+  ["home.json", 4],
   ["tasks.json", 2],
   ["members.json", 3],
   ["team-extras.json", 2],
   ["team-update-logs.json", 1],
   ["customers.json", 2],
-  ["warranty.json", 2],
+  ["warranty.json", 3],
   ["orders.json", 2],
   ["pending-deduction.json", 1],
   ["expense.json", 1], // G-exp-6: rows now carry employee_name from an employees join.

@@ -1,3 +1,4 @@
+import { createInvoiceWarrantyLookup } from "../../supabase/functions/_shared/invoice-document/warranty.js";
 import { sessionReadContext, assertReadContextCurrent, isReadContextCurrent, canAdoptReadScope } from "./live-read-scope.js";
 import { getCurrentUser, RBAC_KEYS } from "./auth.js";
 import {
@@ -359,30 +360,6 @@ async function buildCustomersSnapshot() {
   return { generated_at: new Date().toISOString(), scope: "RLS-visible production customers", customers };
 }
 
-function addMonths(dateValue, months) {
-  const parts = dateParts(dateValue);
-  if (!parts || !Number.isFinite(months)) return "";
-  const year = Number(parts.year);
-  const monthIndex = Number(parts.month) - 1 + months;
-  const targetYear = year + Math.floor(monthIndex / 12);
-  const targetMonth = ((monthIndex % 12) + 12) % 12;
-  const lastDay = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
-  const day = Math.min(Number(parts.day), lastDay);
-  return `${targetYear}/${String(targetMonth + 1).padStart(2, "0")}/${String(day).padStart(2, "0")}`;
-}
-
-function isWarrantyItem(name) {
-  return name && !/運費|郵費|shipping|freight|防水盒|防水袋|押金|手續費/i.test(name);
-}
-
-function warrantyProductName(value) {
-  return asText(value).replace(/\s+-\s+Default Title$/i, "").trim().toLocaleLowerCase();
-}
-
-function warrantyRenewalKey(invoiceId, productId) {
-  return `${asText(invoiceId)}\u0000${asText(productId)}`;
-}
-
 async function buildWarrantySnapshot() {
   const [customerSource, products, renewals] = await Promise.all([
     customerSourceData(),
@@ -390,20 +367,7 @@ async function buildWarrantySnapshot() {
     allRows("warranty_renewals", "created_at", false)
   ]);
   const customerById = new Map(customerSource.roots.map((customer) => [customer.id, customer]));
-  const productById = new Map(products.map((product) => [String(product.id), product]));
-  const productByName = new Map();
-  for (const product of products) {
-    const name = warrantyProductName(product.name);
-    if (name && !productByName.has(name)) productByName.set(name, product);
-  }
-  const latestRenewalByLine = new Map();
-  const orderedRenewals = [...renewals].sort((a, b) =>
-    timestamp(b.created_at) - timestamp(a.created_at) || String(b.id).localeCompare(String(a.id)));
-  for (const renewal of orderedRenewals) {
-    if (!renewal.invoice_id || !renewal.product_id) continue;
-    const key = warrantyRenewalKey(renewal.invoice_id, renewal.product_id);
-    if (!latestRenewalByLine.has(key)) latestRenewalByLine.set(key, renewal);
-  }
+  const warrantyFor = createInvoiceWarrantyLookup(products, renewals);
   const items = [];
   const todayParts = dateParts(new Date());
   const today = new Date(Date.UTC(Number(todayParts.year), Number(todayParts.month) - 1, Number(todayParts.day)));
@@ -415,14 +379,11 @@ async function buildWarrantySnapshot() {
     if (!customer) continue;
     for (const invoice of invoices) {
       for (const item of normalizedInvoiceItems(invoice)) {
-        if (!isWarrantyItem(item.name)) continue;
-        const product = productById.get(String(item.product_id || "")) ?? productByName.get(warrantyProductName(item.name));
-        const months = asNumber(item.warranty_months, asNumber(product?.warranty_months));
-        if (months <= 0) continue;
-        const renewal = product?.id
-          ? latestRenewalByLine.get(warrantyRenewalKey(invoice.id, product.id))
-          : null;
-        const expiry = renewal ? formatDate(renewal.new_end) : addMonths(invoice.date, months);
+        const coverage = warrantyFor(invoice, item);
+        if (!coverage) continue;
+        const { product, months, renewal } = coverage;
+        const expiry = formatDate(coverage.expiry);
+        if (!expiry) continue;
         const expiryTime = Date.parse(expiry.replaceAll("/", "-") + "T00:00:00Z");
         if (expiryTime < lower.getTime() || expiryTime > upper.getTime()) continue;
         items.push({

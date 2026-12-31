@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabaseClient.js'
-import { isNonWarrantyItem } from '../lib/warranty.js'
+import { isNonWarrantyItem, itemWarrantyMonths } from '../lib/warranty.js'
 import { useAppContext } from '../context/AppContext.jsx'
 import { useT } from '../i18n.jsx'
 import { Icon } from '../components/Icon.jsx'
@@ -81,7 +81,7 @@ export function ProductEditModal({
                 const newItems = inv.items.map(it => {
                   if (it?.name === targetName && it?.warranty_months == null && !isNonWarrantyItem(it.name)) {
                     dirty = true;
-                    return { ...it, warranty_months: oldWarranty };
+                    return { ...it, warranty_months: itemWarrantyMonths(it, editingProduct, inv.date) };
                   }
                   return it;
                 });

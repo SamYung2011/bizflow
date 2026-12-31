@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { addMonthsClamped, invoiceWarrantyMonths } from '../supabase/functions/_shared/invoice-document/warranty.js';
 import { instrumentModule, pageBindings, pageScope } from './test-support/bounded-page-runtime.mjs';
 
 const copy = value => JSON.parse(JSON.stringify(value));
@@ -53,6 +54,7 @@ function harness(items, {
     };
   } };
   const writes = instrumentModule(new URL('../root-site/data/live-orders-writes.js', import.meta.url), {
+    addMonthsClamped, invoiceWarrantyMonths,
     getSupabaseClient: async () => client, getSession: async () => ({ user: { id: 'staff' } }),
     getCurrentUser: async () => ({ bizflowMainAccess: true, employeeId: 'employee' }),
     allRows: async table => copy(tables[table]),
@@ -70,8 +72,8 @@ function harness(items, {
     },
     invalidateLiveTables: async (...names) => invalidated.push(names),
     invalidateOrderQueriesAfterWrite: async () => invalidated.push(['order-queries'])
-  }, '({updateLiveOrder, markLiveOrderPaid})');
-  return { writes, tables, calls, invalidated };
+  }, '({updateLiveOrder, markLiveOrderPaid, buildOrderPaymentPlan})');
+  return { writes, tables, calls, invalidated, client };
 }
 const remaining = [
   { id: 'zero-unmapped', name: 'Unselected option', qty: 0, price: 900, imei_code: zeroImei },
@@ -131,6 +133,26 @@ const formItem = { name: 'DC Adaptor', qty: 1, price: 3288, warranty_months: 24 
 const adaptor = { id: 'adaptor', name: 'GBT→CCS2 Adaptor', category: '轉插', warranty_months: 24 };
 const alias = { alias_name: 'DC Adaptor', verified: true, products: [{ product_id: adaptor.id, qty: 1 }] };
 const adaptorStock = { id: 'adaptor-stock', product_id: adaptor.id, warehouse_id: 'warehouse', qty: 10 };
+
+await check('invoice snapshots and legacy inventory respect the original issue date at delayed payment', async () => {
+  for (const [date, months, end] of [
+    ['2026-11-18', 24, '2028-11-18'], ['2026-11-19', 12, '2027-11-19'],
+    ['2028-02-29', 12, '2029-02-28'], [null, 24, null]
+  ]) {
+    const line = { ...formItem, product_id: adaptor.id };
+    const { writes, tables, client } = harness([line], {
+      invoice: { date, total: 3288 }, stock: [{ ...adaptorStock }], products: [adaptor]
+    });
+    const draft = { ...line };
+    delete draft.warranty_months;
+    await writes.buildOrderPaymentPlan(client, [draft], date);
+    assert.equal(draft.warranty_months, months);
+    tables.inventory.push({ id: 'serial', product_id: adaptor.id, status: 'In Stock' });
+    await writes.markLiveOrderPaid('order');
+    assert.equal(tables.inventory[0].warranty_end, end);
+    assert.equal(tables.invoices[0].items[0].warranty_months, 24);
+  }
+});
 
 await check('pay a Framer order with a verified alias and no stored product ID', async () => {
   const { writes, tables, calls } = harness([formItem], {

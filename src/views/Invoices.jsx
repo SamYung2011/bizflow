@@ -12,6 +12,7 @@ import { deriveShippingStatus, isShippingTrackable, isProblematicShipping } from
 import { toastError, toastSuccess, toastWarn } from '../lib/toast.js'
 import { appendCustomerImeiCodes, collectImeiCodesFromItems, collectInvalidImeiCodesFromItems, isDcAdaptorProLineItem } from '../lib/imei.js'
 import { makeInvoiceItem as mkItem, attachWarrantySnapshot } from '../lib/invoiceItems.js'
+import { itemWarrantyEnd } from '../lib/warranty.js'
 import { normalizeAppOrderPhone } from '../../root-site/data/app-order-phone.js'
 
 // 多值字段拆分（與 App.jsx 內定義同步）
@@ -184,7 +185,8 @@ export default function InvoicesView({
 
   async function handleGenerateInvoice() {
     setSaving(true)
-    const finalItems = attachWarrantySnapshot([...newInvoice.items], products)
+    const invoiceDate = new Date().toISOString().slice(0, 10)
+    const finalItems = attachWarrantySnapshot([...newInvoice.items], products, invoiceDate)
     if (newInvoice.deposit?.enabled && Number(newInvoice.deposit.amount)) {
       finalItems.push({ id: mkItem().id, name: "押金", qty: 1, price: Number(newInvoice.deposit.amount) })
     }
@@ -210,7 +212,7 @@ export default function InvoicesView({
       customer_id: newInvoice.customerId || null,
       app_order_phone: orderPhone,
       salesperson_id: newInvoice.salespersonId || null,
-      date: new Date().toISOString().slice(0, 10),
+      date: invoiceDate,
       items: finalItems,
       total: invoiceTotal,
       status: "Unpaid",
@@ -238,13 +240,10 @@ export default function InvoicesView({
       }
 
       // Auto-create warranty: update inventory items with warranty_end dates
-      const invoiceDate = new Date()
       for (const item of newInvoice.items) {
         const matchedProduct = products.find(p => p.name === item.name)
-        if (matchedProduct && matchedProduct.warranty_months) {
-          const warrantyEnd = new Date(invoiceDate)
-          warrantyEnd.setMonth(warrantyEnd.getMonth() + matchedProduct.warranty_months)
-          const warrantyEndStr = warrantyEnd.toISOString().slice(0, 10)
+        const warrantyEndStr = itemWarrantyEnd(item, matchedProduct, invoiceDate)
+        if (matchedProduct && warrantyEndStr) {
           const matchingInventory = inventory.filter(
             inv => inv.product_id === matchedProduct.id && inv.status === "In Stock"
           )
@@ -252,7 +251,7 @@ export default function InvoicesView({
             const { error: invErr } = await supabase.from("inventory").update({
               status: "Sold",
               customer_id: newInvoice.customerId || null,
-              sold_date: invoiceDate.toISOString().slice(0, 10),
+              sold_date: invoiceDate,
               warranty_end: warrantyEndStr,
               invoice_id: data[0].id,
             }).eq("id", invItem.id)
@@ -262,7 +261,7 @@ export default function InvoicesView({
               continue
             }
             setInventory(prev => prev.map(i =>
-              i.id === invItem.id ? { ...i, status: "Sold", customer_id: newInvoice.customerId || null, sold_date: invoiceDate.toISOString().slice(0, 10), warranty_end: warrantyEndStr, invoice_id: data[0].id } : i
+              i.id === invItem.id ? { ...i, status: "Sold", customer_id: newInvoice.customerId || null, sold_date: invoiceDate, warranty_end: warrantyEndStr, invoice_id: data[0].id } : i
             ))
           }
         }
